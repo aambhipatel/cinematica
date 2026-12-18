@@ -1,0 +1,125 @@
+"""Rank only eligible candidates. Comparisons come from shared stored genres."""
+
+import os
+import re
+
+from cineagent.db.query_builder import PROJECTION
+from cineagent.db.store import connect, query
+from cineagent.retrieval.index import Index, catalog
+
+from .base import Agent, AgentResult, standalone
+from .parser import Filters, offline
+
+
+def structured(row, seed):
+    parts = [(row["rating"] or 0) / 10]
+    if seed:
+        a, b = set(row["genres"].split(",")), set(seed["genres"].split(","))
+        parts.append(len(a & b) / len(a | b))
+        if row["year"] and seed["year"]:
+            parts.append(max(0, 1 - abs(row["year"] - seed["year"]) / 40))
+        if seed["language"]:
+            parts.append(float(row["language"] == seed["language"]))
+    return sum(parts) / len(parts)
+
+
+def comparisons(db, row):
+    """A shared genre and release years are independently checkable."""
+    return query(
+        db,
+        """SELECT t.id,t.title,t.year,g.genre FROM titles t
+        JOIN title_genres g ON g.title_id=t.id
+        WHERE g.genre=? AND t.id<>? ORDER BY abs(t.year-?),t.id LIMIT 2""",
+        (row["genres"].split(",")[0], row["id"], row["year"]),
+    )
+
+
+class Recommend(Agent):
+    name = "recommend"
+    description = "Blend catalog similarity and story similarity."
+
+    def __init__(self, db, weight=None):
+        self.db = db
+        self.weight = (
+            float(os.getenv("STRUCTURED_WEIGHT", "0.6")) if weight is None else weight
+        )
+        if not 0 <= self.weight <= 1:
+            raise ValueError("Weight must be between zero and one")
+
+    def rank(self, filters, seed=None, description=None):
+        rows = [
+            r for r in catalog(self.db, filters) if not seed or r["id"] != seed["id"]
+        ]
+        if not rows:
+            return []
+        scores = Index(self.db, rows).scores(seed["overview"] if seed else description)
+        for r, cosine in zip(rows, scores):
+            r["score"] = self.weight * structured(r, seed) + (1 - self.weight) * float(
+                cosine
+            )
+        picks = []
+        for row in sorted(rows, key=lambda r: (-r["score"], r["id"])):
+            comps = comparisons(self.db, row)
+            if len(comps) == 2:
+                picks.append({**row, "comps": comps})
+            if len(picks) >= (filters.limit or 5):
+                break
+        return picks
+
+    def handle(self, message, session):
+        match = re.search(r"\blike\s+(.+)", message, re.IGNORECASE)
+        seed = None
+        filters = session.filters
+        if match:
+            target = match[1].strip(' "?.')
+            if re.search(
+                r"^(?:the )?(?:first|second|third|fourth|fifth|last|\d+\w\w|that|this|it)\b",
+                target,
+                re.IGNORECASE,
+            ):
+                ref = session.reference(target)
+                found = (
+                    query(self.db, PROJECTION + " WHERE t.id=?", (ref["id"],))
+                    if ref
+                    else []
+                )
+            else:
+                found = query(
+                    self.db,
+                    PROJECTION + " WHERE t.title=? ORDER BY t.id LIMIT 2",
+                    (target,),
+                )
+                filters = Filters()
+            if len(found) != 1:
+                return AgentResult("Which single title should I use as the seed?")
+            seed = found[0]
+            prefix = offline(message[: match.start()])
+            if prefix.filters:
+                filters = Filters(**(filters.active() | prefix.filters.active()))
+        else:
+            parsed = offline(message)
+            if parsed.filters:
+                filters = parsed.filters
+        picks = self.rank(filters, seed, message)
+        session.filters = filters
+        session.remember(picks)
+        lines = []
+        for i, row in enumerate(picks, 1):
+            names = " and ".join(f"{c['title']} ({c['year']})" for c in row["comps"])
+            lines.append(
+                f"{i}. {row['title']} ({row['year']}, {row['rating']}/10) shares {row['comps'][0]['genre']} with {names}."
+            )
+        return AgentResult(
+            "\n".join(lines) or "No eligible titles with two verified comparisons.",
+            {
+                "results": [
+                    {**r, "score": p["score"], "comps": p["comps"]}
+                    for r, p in zip(session.results, picks)
+                ]
+            },
+        )
+
+
+if __name__ == "__main__":
+    with connect() as db:
+        standalone(Recommend(db))
