@@ -28,3 +28,14 @@ def test_incremental(db, monkeypatch):
 def test_search(db):
     result = Search(db).handle("slow-burn space movies about isolation", Session("x"))
     assert result.data["results"][0]["title"].startswith("Orbit")
+
+
+def test_no_remote_embeddings(monkeypatch):
+    import pytest
+
+    monkeypatch.delenv("EMBEDDINGS")
+    monkeypatch.setenv("OPENAI_API_KEY", "fake")
+    assert llm.backend() == "local"
+    monkeypatch.setenv("EMBEDDINGS", "openai")
+    with pytest.raises(ValueError):
+        llm.embed(["never sent"])

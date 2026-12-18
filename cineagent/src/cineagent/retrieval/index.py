@@ -4,14 +4,13 @@ import hashlib
 
 import numpy as np
 
-from cineagent.agents.parser import Filters
+from cineagent.db.filters import Filters
 from cineagent.db.query_builder import batches
 from cineagent.llm import llm
 
 MODELS = {
     "mock": "hash-v1",
     "local": "all-MiniLM-L6-v2",
-    "openai": "text-embedding-3-small",
 }
 
 

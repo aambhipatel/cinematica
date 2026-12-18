@@ -19,6 +19,7 @@ def test_response(db):
         )
         assert len(row["comps"]) == 2
         for comp in row["comps"]:
+            assert comp["id"] not in (seed, row["id"])
             assert comp["title"] in result.text
             for tid in (row["id"], comp["id"]):
                 assert db.execute(
@@ -43,3 +44,21 @@ def test_weights(db):
         .handle("recommend stories about space", Session("x"))
         .data["results"]
     )
+
+
+def test_default_blend(db, monkeypatch):
+    import pytest
+
+    from cineagent.agents.recommend import structured
+    from cineagent.llm.llm import embed
+
+    monkeypatch.delenv("STRUCTURED_WEIGHT", raising=False)
+    seed = catalog(db)[0]
+    picks = Recommend(db).rank(Filters(), seed)
+    assert picks == Recommend(db).rank(Filters(), seed)
+    for row in picks:
+        a, b = embed([row["overview"], seed["overview"]])
+        assert row["id"] != seed["id"]
+        assert row["score"] == pytest.approx(
+            0.6 * structured(row, seed) + 0.4 * float(a @ b)
+        )

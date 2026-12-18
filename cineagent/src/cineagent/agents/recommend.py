@@ -23,14 +23,14 @@ def structured(row, seed):
     return sum(parts) / len(parts)
 
 
-def comparisons(db, row):
+def comparisons(db, row, seed_id):
     """A shared genre and release years are independently checkable."""
     return query(
         db,
         """SELECT t.id,t.title,t.year,g.genre FROM titles t
         JOIN title_genres g ON g.title_id=t.id
-        WHERE g.genre=? AND t.id<>? ORDER BY abs(t.year-?),t.id LIMIT 2""",
-        (row["genres"].split(",")[0], row["id"], row["year"]),
+        WHERE g.genre=? AND t.id NOT IN (?,?) ORDER BY abs(t.year-?),t.id LIMIT 2""",
+        (row["genres"].split(",")[0], row["id"], seed_id, row["year"]),
     )
 
 
@@ -59,7 +59,7 @@ class Recommend(Agent):
             )
         picks = []
         for row in sorted(rows, key=lambda r: (-r["score"], r["id"])):
-            comps = comparisons(self.db, row)
+            comps = comparisons(self.db, row, seed["id"] if seed else row["id"])
             if len(comps) == 2:
                 picks.append({**row, "comps": comps})
             if len(picks) >= (filters.limit or 5):
@@ -67,7 +67,7 @@ class Recommend(Agent):
         return picks
 
     def handle(self, message, session):
-        match = re.search(r"\blike\s+(.+)", message, re.IGNORECASE)
+        match = re.search(r"\b(?:like|similar to)\s+(.+)", message, re.IGNORECASE)
         seed = None
         filters = session.filters
         if match:

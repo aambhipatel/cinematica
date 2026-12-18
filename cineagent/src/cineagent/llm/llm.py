@@ -25,9 +25,11 @@ def local_model():
 
 
 def backend():
-    return os.getenv("EMBEDDINGS") or (
-        "openai" if os.getenv("OPENAI_API_KEY") else "local"
-    )
+    """A provider key must never change the embedding backend."""
+    name = os.getenv("EMBEDDINGS") or "local"
+    if name not in {"local", "mock"}:
+        raise ValueError("EMBEDDINGS must be local or mock")
+    return name
 
 
 def tokens(text):
@@ -39,19 +41,6 @@ def embed(texts, provider=None):
     provider = provider or backend()
     if provider == "local":
         vectors = local_model().encode(texts, show_progress_bar=False)
-    elif provider == "openai":
-
-        def fetch():
-            result = request(
-                "https://api.openai.com/v1/embeddings",
-                {"Authorization": "Bearer " + os.environ["OPENAI_API_KEY"]},
-                {"model": "text-embedding-3-small", "input": texts},
-            )
-            return [
-                r["embedding"] for r in sorted(result["data"], key=lambda r: r["index"])
-            ]
-
-        vectors = retry(fetch)
     elif provider == "mock":
         vectors = np.zeros((len(texts), 512), dtype=np.float32)
         for i, text in enumerate(texts):
