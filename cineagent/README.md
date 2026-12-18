@@ -2,6 +2,12 @@
 
 CineAgent is a Python 3.11+ film and TV assistant. Search a SQLite catalog, refine a watchlist in conversation, find similar stories, and ask questions with source citations. Email approval is simulated entirely on your computer.
 
+## Choose a catalog
+
+Interactive and scripted demos prefer `data/real.db` when present and otherwise use `data/sample.db`. The startup banner shows the active catalog and size. To override the choice, use `--db data/real.db` or `--db data/sample.db`. The command-line option takes precedence over `CINE_DB`.
+
+For the imported catalog, try `movies directed by Christopher Nolan`, `recommend movies like Interstellar` and `Summarize Interstellar`. The fictional Orbit examples below require the sample database.
+
 ## Run the sample
 
 Start in `cineagent/` with a Python 3.11+ virtual environment active. The first install requires package access. No API keys or real data are needed.
@@ -9,7 +15,7 @@ Start in `cineagent/` with a Python 3.11+ virtual environment active. The first 
 ```sh
 python -m pip install -e ".[dev]"
 python -m scripts.seed_sample
-python -m cineagent.channels.cli --offline
+python -m cineagent.channels.cli --offline --db data/sample.db
 ```
 
 The offline switch uses the mock parser and hashed word vectors. For learned semantic search, install the local model dependencies and run the scripted conversation.
@@ -20,7 +26,7 @@ python -m cineagent.channels.cli --demo
 python -m cineagent.channels.cli --session interview
 ```
 
-MiniLM downloads on first use. Set `HF_HUB_OFFLINE=1` once cached to avoid network checks. With GNU Make, the equivalent targets are `make setup`, `make local`, `make demo` and `make run`. The demo seeds the sample database and forces mock text generation. For a lightweight scripted run, use `python -m cineagent.channels.cli --demo --offline` after seeding.
+MiniLM downloads on first use. Set `HF_HUB_OFFLINE=1` once cached to avoid network checks. With GNU Make, the equivalent targets are `make setup`, `make local`, `make demo` and `make run`. The scripted demo forces mock text generation. For a lightweight scripted run, use `python -m cineagent.channels.cli --demo --offline` after seeding.
 
 ## Try a conversation
 

@@ -2,6 +2,24 @@ from cineagent.channels.cli import demonstration, loop
 from cineagent.orchestrator.router import Orchestrator
 
 
+def test_catalog_selection(tmp_path, monkeypatch, capsys):
+    from cineagent.channels.cli import main
+    from cineagent.db.store import connect, initialize
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("CINE_DB", raising=False)
+    monkeypatch.setattr("builtins.input", lambda _: "/quit")
+    for kind in ("sample", "real"):
+        with connect("data/" + kind + ".db") as db:
+            initialize(db, kind)
+    monkeypatch.setattr("sys.argv", ["cli"])
+    main()
+    assert "real catalog" in capsys.readouterr().out
+    monkeypatch.setattr("sys.argv", ["cli", "--db", "data/sample.db"])
+    main()
+    assert "sample catalog" in capsys.readouterr().out
+
+
 def test_loop(db, monkeypatch, capsys):
     bot = Orchestrator(db)
     messages = iter(["/help", "top 2 movies", "only after 2000", "/draft", "/quit"])

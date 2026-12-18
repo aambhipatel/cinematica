@@ -13,7 +13,10 @@ seed:
 	$(PYTHON) -m scripts.seed_sample
 run:
 	$(PYTHON) -m cineagent.channels.cli
-demo: seed
+demo:
+ifeq ($(wildcard data/real.db),)
+	$(PYTHON) -m scripts.seed_sample
+endif
 	$(PYTHON) -m cineagent.channels.cli --demo
 eval:
 	$(PYTHON) -m evals.run
