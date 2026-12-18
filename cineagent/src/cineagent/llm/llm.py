@@ -1,13 +1,122 @@
 """Central model boundary. Only validated objects can leave the text adapter."""
 
 import hashlib
+import json
 import os
 import re
 import time
+from contextvars import ContextVar
 from functools import lru_cache
 
 import httpx
 import numpy as np
+
+from .signin import RESOURCE, PlanError
+
+active_plan = ContextVar("active_plan", default=None)
+
+
+def using_plan():
+    return active_plan.get() is not None and os.getenv("MOCK_LLM") != "1"
+
+
+def plan_error(status, request_id="", code=""):
+    if code == "subscription_sharing_usage_limit_exceeded":
+        status = 429
+    advice = {
+        401: "Please sign in again.",
+        403: "This account or workspace doesn't permit plan usage.",
+        429: "Usage limit reached. Check ChatGPT Settings > Usage.",
+        503: "Service temporarily unavailable.",
+    }
+    details = " ".join(
+        str(s)
+        for s in (code, request_id)
+        if s and re.fullmatch(r"[\w.-]{1,120}", str(s))
+    )
+    return PlanError(
+        f"ChatGPT request failed ({status}). {advice.get(status,'Check the model and plan permissions.')} {details}"
+    )
+
+
+def models(plan):
+    response = httpx.get(RESOURCE + "/models", headers=plan.headers(), timeout=20)
+    if response.status_code != 200:
+        raise plan_error(response.status_code, response.headers.get("x-request-id"))
+    choices = [
+        (model["slug"], model.get("display_name") or model["slug"])
+        for model in response.json()["models"]
+        if model.get("visibility") == "list"
+    ]
+    if not choices:
+        raise PlanError("No models are available for the selected plan.")
+    return choices
+
+
+def read_events(lines, request_id):
+    """A partial response is never a valid routing or filter decision."""
+    parts = []
+    for line in lines:
+        if not line.startswith("data:"):
+            continue
+        data = line[5:].strip()
+        if data == "[DONE]":
+            break
+        event = json.loads(data)
+        kind = event.get("type")
+        if kind == "response.output_text.delta":
+            parts.append(event["delta"])
+        elif kind in ("response.failed", "response.incomplete", "error"):
+            error = event.get("response", event).get("error") or event
+            raise plan_error(kind, request_id, error.get("code"))
+        elif kind == "response.completed":
+            if not parts:
+                parts = [
+                    content["text"]
+                    for item in event.get("response", {}).get("output", [])
+                    for content in item.get("content", [])
+                    if content.get("type") == "output_text"
+                ]
+            if not parts:
+                raise PlanError("The model declined or returned no text.")
+            return "".join(parts)
+    raise PlanError("ChatGPT stream interrupted. No partial answer was used.")
+
+
+def plan_request(plan, prompt, message, schema):
+    body = {
+        "model": plan.model,
+        "instructions": prompt,
+        "input": [{"role": "user", "content": message}],
+        "stream": True,
+        "store": False,
+        "text": {
+            "format": {
+                "type": "json_schema",
+                "name": "result",
+                "strict": True,
+                "schema": schema,
+            }
+        },
+    }
+    with httpx.stream(
+        "POST",
+        RESOURCE + "/responses",
+        headers=plan.headers(),
+        json=body,
+        timeout=httpx.Timeout(90, connect=12),
+    ) as response:
+        rid = response.headers.get("x-request-id")
+        if response.status_code >= 500:
+            response.raise_for_status()
+        if response.status_code != 200:
+            response.read()
+            try:
+                code = (response.json().get("error") or {}).get("code")
+            except (ValueError, AttributeError):
+                code = None
+            raise plan_error(response.status_code, rid, code)
+        return read_events(response.iter_lines(), rid)
 
 
 @lru_cache(maxsize=1)
@@ -114,6 +223,18 @@ def strict_schema(model):
 
 
 def generate(prompt, message, model, mock):
+    if using_plan():
+        plan = active_plan.get()
+        try:
+            return retry(
+                lambda: model.model_validate_json(
+                    plan_request(plan, prompt, message, strict_schema(model))
+                )
+            )
+        except RuntimeError:
+            raise PlanError(
+                "ChatGPT request failed after retries. Check connectivity and model output."
+            ) from None
     provider = os.getenv("LLM_PROVIDER", "openai")
     if provider not in ("openai", "anthropic"):
         raise ValueError("Unknown LLM_PROVIDER")

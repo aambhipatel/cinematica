@@ -2,6 +2,16 @@
 
 CineAgent is a Python 3.11+ film and TV assistant. Search a SQLite catalog, refine a watchlist in conversation, find similar stories, and ask questions with source citations. Email approval is simulated entirely on your computer.
 
+## Continue with ChatGPT
+
+Install with `python -m pip install -e ".[dev,local]"`. Run `python -m scripts.seed_sample` if neither database exists. Start `make chatgpt` or `python -m cineagent.channels.cli --chatgpt`. Sign in through your browser, review the permissions, then return to the terminal to choose an available model. Use `/model` to switch and `/logout` to end the session.
+
+Try “I loved Interstellar but found Tenet confusing. Suggest three different movies.” Then ask “Compare Nolan and Villeneuve without spoilers.” Recommendations come from local candidates. GPT orders them and explains its choices. General film discussion uses model knowledge and can be wrong. Questions about specific summaries still use cited catalog text.
+
+Eligible requests can consume your ChatGPT plan allowance or credits. A turn may use multiple calls. You can review limits in ChatGPT Settings → Usage. This mode sends your questions, recent conversation, filters, title references and selected candidate metadata to OpenAI. Local embeddings, SQL and draft approvals stay in the app. No API key fallback is used. See [OpenAI's sign-in guide](https://developers.openai.com/siwc/token-sharing-open-source).
+
+The browser redirects to a temporary listener on 127.0.0.1. CineAgent checks state, PKCE, signed identity, nonce and plan scope. Access and refresh tokens live in process memory only. A normal exit attempts to revoke the session. The host UUID, issued client IDs and hashed account identifiers live under the user's local application data directory in CineAgent/registrations.json. Sign in again on restart. Use `--chatgpt --new-account` for another account or `--chatgpt --consent` to request sharing after declining it. Histories are separated by registration and session and retained in local SQLite for the existing 30-minute window.
+
 ## Choose a catalog
 
 Interactive and scripted demos prefer `data/real.db` when present and otherwise use `data/sample.db`. The startup banner shows the active catalog and size. To override the choice, use `--db data/real.db` or `--db data/sample.db`. The command-line option takes precedence over `CINE_DB`.
@@ -66,7 +76,7 @@ Run `make lint`, `make test` and `make eval` after installing both extras. Pytho
 
 | Check | Measured result |
 |---|---|
-| pytest and lint | 63 passed, Ruff and Black passed |
+| pytest and lint | 79 passed, Ruff and Black passed (including simulated sign-in and model responses) |
 | Mock parsing exact matches | 20/20 and 68/68 extended |
 | Mock routing | 20/20 |
 | MiniLM precision@5, warm p95 | 100%, 38.27 ms |

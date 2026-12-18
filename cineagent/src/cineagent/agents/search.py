@@ -43,6 +43,9 @@ class Search(Agent):
             return AgentResult(
                 "These bounds conflict with the previous search. Please give a new range."
             )
+        return self.run(filters, session)
+
+    def run(self, filters, session):
         session.filters = filters
         if filters.topic:
             from cineagent.retrieval.index import semantic

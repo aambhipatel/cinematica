@@ -6,7 +6,12 @@ import secrets
 import sqlite3
 from pathlib import Path
 
+import httpx
+import jwt
+
 from cineagent.db.store import connect
+from cineagent.llm import llm
+from cineagent.llm.signin import PlanError, sign_in
 from cineagent.orchestrator.router import Orchestrator
 
 HELP = """Search for movies or shows, ask about a story, or try 'more like the second one'.
@@ -41,6 +46,67 @@ def demonstration(bot, key, real=False):
     turn("/send " + did)
 
 
+def choose_model(plan):
+    options = llm.models(plan)
+    for i, (_, label) in enumerate(options, 1):
+        print(f"{i}. {label}")
+    while True:
+        value = input("Choose a model number (Enter for first): ").strip() or "1"
+        if value.isdecimal() and 1 <= int(value) <= len(options):
+            plan.model, label = options[int(value) - 1]
+            print(
+                f"Connected to {label} via your ChatGPT plan. /model changes models, /logout disconnects."
+            )
+            return
+
+
+def live_chat(bot, args):
+    print(
+        "CineAgent sends your questions, recent conversation, and selected catalog details to OpenAI."
+    )
+    print(
+        "Requests can use your ChatGPT allowance or credits. Manage access in ChatGPT Settings > Usage."
+    )
+    while True:
+        try:
+            plan = sign_in(args.new_account, args.consent)
+            break
+        except PlanError as exc:
+            print(exc)
+        except (
+            httpx.HTTPError,
+            jwt.PyJWTError,
+            OSError,
+            ValueError,
+            KeyError,
+            TypeError,
+        ):
+            print(
+                "Could not complete secure sign-in. Check connectivity and verify the selected account."
+            )
+        if (
+            input("Press R to restart sign-in or Enter to exit: ").strip().lower()
+            != "r"
+        ):
+            return
+    token = llm.active_plan.set(plan)
+    try:
+        choose_model(plan)
+        print(
+            "Try: I liked Interstellar but found Tenet confusing. What should I watch?"
+        )
+        loop(bot, "chatgpt:" + plan.account + ":" + args.session)
+    except PlanError as exc:
+        print(exc)
+    except (httpx.HTTPError, KeyError, ValueError):
+        print(
+            "Couldn't load this account's model list. Check your connection and plan access."
+        )
+    finally:
+        llm.active_plan.reset(token)
+        plan.logout()
+
+
 def loop(bot, key):
     print(HELP)
     while True:
@@ -48,13 +114,23 @@ def loop(bot, key):
             message = input("> ").strip()
         except (EOFError, KeyboardInterrupt):
             break
-        if message in ("/quit", "/exit"):
+        if message in ("/quit", "/exit", "/logout"):
             break
         if message == "/help":
             print(HELP)
         elif message:
             try:
-                print(bot.chat(message, key).text)
+                if message == "/model" and llm.using_plan():
+                    choose_model(llm.active_plan.get())
+                    continue
+                answer = bot.chat(message, key).text
+                print("".join(c for c in answer if c.isprintable() or c in "\n\t"))
+            except PlanError as exc:
+                print(exc)
+            except (httpx.HTTPError, ValueError, KeyError):
+                print(
+                    "Could not validate the response. Please retry or choose another model."
+                )
             except sqlite3.OperationalError:
                 print("Database unavailable or query timed out. Try a narrower search.")
 
@@ -71,7 +147,27 @@ def main():
         "--offline", action="store_true", help="Use test doubles for both models"
     )
     parser.add_argument("--db", help="SQLite catalog path, overriding CINE_DB")
+    parser.add_argument(
+        "--chatgpt",
+        action="store_true",
+        help="Continue with ChatGPT using eligible plan access",
+    )
+    parser.add_argument(
+        "--new-account",
+        action="store_true",
+        help="Register a separate ChatGPT account or workspace",
+    )
+    parser.add_argument(
+        "--consent",
+        action="store_true",
+        help="Ask to enable plan usage after declining it",
+    )
     args = parser.parse_args()
+    if args.chatgpt and (args.demo or args.offline):
+        parser.error("--chatgpt requires interactive live mode")
+    if args.chatgpt:
+        os.environ["MOCK_LLM"] = "0"
+        os.environ["EMBEDDINGS"] = "local"
     if args.demo or args.offline:
         os.environ["MOCK_LLM"] = "1"
     if args.offline:
@@ -94,7 +190,9 @@ def main():
             print("     Summarize Interstellar")
         bot = Orchestrator(db)
         try:
-            if args.demo:
+            if args.chatgpt:
+                live_chat(bot, args)
+            elif args.demo:
                 demonstration(bot, "demo-" + secrets.token_hex(6), real=kind == "real")
             else:
                 loop(bot, args.session)

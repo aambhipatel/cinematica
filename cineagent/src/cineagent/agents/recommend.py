@@ -46,9 +46,12 @@ class Recommend(Agent):
         if not 0 <= self.weight <= 1:
             raise ValueError("Weight must be between zero and one")
 
-    def rank(self, filters, seed=None, description=None):
+    def rank(self, filters, seed=None, description=None, excluded=()):
+        skip = {name.casefold() for name in excluded}
         rows = [
-            r for r in catalog(self.db, filters) if not seed or r["id"] != seed["id"]
+            r
+            for r in catalog(self.db, filters)
+            if (not seed or r["id"] != seed["id"]) and r["title"].casefold() not in skip
         ]
         if not rows:
             return []
@@ -102,12 +105,16 @@ class Recommend(Agent):
                 filters = parsed.filters
         picks = self.rank(filters, seed, message)
         session.filters = filters
+        return self.present(session, picks)
+
+    def present(self, session, picks):
         session.remember(picks)
         lines = []
         for i, row in enumerate(picks, 1):
             names = " and ".join(f"{c['title']} ({c['year']})" for c in row["comps"])
+            reason = row.get("reason", "")
             lines.append(
-                f"{i}. {row['title']} ({row['year']}, {row['rating']}/10) shares {row['comps'][0]['genre']} with {names}."
+                f"{i}. {row['title']} ({row['year']}, {row['rating']}/10) {reason}\n   Shares {row['comps'][0]['genre']} with {names}."
             )
         return AgentResult(
             "\n".join(lines) or "No eligible titles with two verified comparisons.",

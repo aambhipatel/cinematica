@@ -1,0 +1,180 @@
+import json
+from contextlib import contextmanager
+
+import httpx
+import pytest
+
+from cineagent.agents.general import General
+from cineagent.llm import llm, signin
+from cineagent.memory.session import Session
+from cineagent.orchestrator.router import Orchestrator
+
+
+@pytest.fixture
+def plan(monkeypatch):
+    monkeypatch.setenv("MOCK_LLM", "0")
+    plan = signin.Plan(
+        "issued",
+        "subject",
+        {
+            "scope": signin.SCOPES,
+            "token_type": "Bearer",
+            "access_token": "fake",
+            "expires_in": 3600,
+        },
+    )
+    plan.model = "test-model"
+    token = llm.active_plan.set(plan)
+    yield plan
+    llm.active_plan.reset(token)
+
+
+def test_responses_only(monkeypatch, plan):
+    @contextmanager
+    def stream(method, url, headers, json, timeout):
+        assert method == "POST" and url == "https://api.openai.com/v1/responses"
+        assert headers == {"Authorization": "Bearer fake"}
+        assert json["stream"] and not json["store"] and json["model"] == plan.model
+        assert json["text"]["format"]["strict"] and isinstance(json["input"], list)
+        yield httpx.Response(
+            200,
+            text='data: {"type":"response.output_text.delta","delta":"{\\"answer\\":\\"film discussion\\"}"}\n\ndata: {"type":"response.completed"}\n\n',
+        )
+
+    monkeypatch.setattr(httpx, "stream", stream)
+    assert "film discussion" in General().handle("Discuss film", Session("x")).text
+
+
+def test_no_paid_fallback(plan, monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "unused")
+    monkeypatch.setattr(
+        llm, "request", lambda *args: pytest.fail("unexpected key billing")
+    )
+
+    @contextmanager
+    def deny(*args, **kwargs):
+        yield httpx.Response(403, json={"detail": "private diagnostic"})
+
+    monkeypatch.setattr(httpx, "stream", deny)
+    with pytest.raises(signin.PlanError, match="403"):
+        General().handle("explain", Session("a"))
+
+
+def test_conversation(db, plan, monkeypatch):
+    bot = Orchestrator(db)
+    calls = []
+
+    def decide(intent, **kwargs):
+        return dict(
+            {
+                "intent": intent,
+                "confidence": 0.98,
+                "filters": {},
+                "question": "Summarize Orbit 1",
+                "favorite": None,
+                "exclude": [],
+                "varied": False,
+            },
+            **kwargs,
+        )
+
+    answers = iter(
+        [
+            decide("search", filters={"type": "movie", "year_min": 2010}),
+            decide("general"),
+            {"answer": "A film analysis."},
+            decide(
+                "recommend",
+                favorite="Orbit 1",
+                exclude=["Orbit 2"],
+                filters={"limit": 3},
+            ),
+            None,
+            decide("knowledge"),
+        ]
+    )
+
+    def model(plan, prompt, message, schema):
+        calls.append(json.loads(message))
+        response = next(answers)
+        if response is None:
+            candidates = calls[-1]["candidates"]
+            assert all(c["title"] not in ("Orbit 1", "Orbit 2") for c in candidates)
+            return json.dumps(
+                {
+                    "picks": [
+                        {"id": 999999, "reason": "invented"},
+                        {"id": candidates[0]["id"], "reason": "Fits your tastes."},
+                    ]
+                }
+            )
+        return json.dumps(response)
+
+    monkeypatch.setattr(llm, "plan_request", model)
+    s = plan.account
+    assert bot.chat("Find movies since 2010", s).data["results"]
+    assert "film analysis" in bot.chat("Compare their styles", s).text
+    assert calls[1]["filters"]["year_min"] == 2010 and calls[1]["recent"]
+    picks = bot.chat("I liked Orbit 1 but disliked Orbit 2", s)
+    assert (
+        "invented" not in picks.text
+        and "Fits your tastes" in picks.text
+        and len(picks.data["results"]) == 3
+    )
+    did = bot.chat("/draft", s).data["draft_id"]
+    assert "not approved" in bot.chat("/send " + did, s).text
+    assert "[1:summary:0]" in bot.chat("Tell me the story", s).text
+    assert did not in str(calls)
+    assert not bot.memory.load("other").turns
+    assert not db.execute("SELECT sent FROM drafts").fetchone()[0]
+
+
+def test_models(monkeypatch, plan):
+    monkeypatch.setattr(
+        httpx,
+        "get",
+        lambda *a, **k: httpx.Response(
+            200,
+            json={
+                "models": [
+                    {"slug": "visible", "display_name": "Vision", "visibility": "list"},
+                    {"slug": "hidden", "visibility": "hide"},
+                ]
+            },
+        ),
+    )
+    assert llm.models(plan) == [("visible", "Vision")]
+
+
+def test_cli_login_through_logout(db, plan, monkeypatch, capsys):
+    import sys
+
+    from cineagent.channels import cli
+
+    monkeypatch.setattr(cli, "sign_in", lambda *args: plan)
+    monkeypatch.setattr(
+        llm, "models", lambda account: [("model-a", "First"), ("model-b", "Second")]
+    )
+    monkeypatch.setattr(sys, "argv", ["cli", "--chatgpt"])
+    prompts = iter(["", "/model", "2", "Find thrillers", "/logout"])
+    monkeypatch.setattr("builtins.input", lambda _: next(prompts))
+
+    def reply(current, prompt, message, schema):
+        assert current.model == "model-b"
+        return json.dumps(
+            {
+                "intent": "search",
+                "confidence": 0.91,
+                "question": "Find thrillers",
+                "filters": {"genres": ["thriller"]},
+                "favorite": None,
+                "exclude": [],
+                "varied": False,
+            }
+        )
+
+    monkeypatch.setattr(llm, "plan_request", reply)
+    monkeypatch.setenv("EMBEDDINGS", "mock")
+    cli.main()
+    assert "Ledger" in capsys.readouterr().out
+    assert not plan.access

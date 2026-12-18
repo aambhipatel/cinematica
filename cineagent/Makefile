@@ -1,5 +1,8 @@
 PYTHON ?= python
-.PHONY: setup test lint seed run demo eval local
+.DEFAULT_GOAL := setup
+.PHONY: setup test lint seed run demo eval local chatgpt
+chatgpt:
+	$(PYTHON) -m cineagent.channels.cli --chatgpt
 setup:
 	$(PYTHON) -m pip install -e ".[dev]"
 local:

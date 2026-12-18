@@ -9,12 +9,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from cineagent.agents.analytics import Analytics
 from cineagent.agents.base import Agent, AgentResult
 from cineagent.agents.email import Email
+from cineagent.agents.general import General
 from cineagent.agents.knowledge import Knowledge
 from cineagent.agents.parser import offline
 from cineagent.agents.recommend import Recommend
 from cineagent.agents.search import Search
-from cineagent.llm.llm import generate
+from cineagent.llm.llm import generate, using_plan
 from cineagent.memory.session import Memory
+from cineagent.orchestrator.conversation import respond
 from cineagent.safety.content import suspicious
 
 
@@ -64,7 +66,9 @@ class Orchestrator(Agent):
         self.email = Email(db)
         self.analytics = Analytics(db)
         self.threshold = threshold
-        self.agents = {a.name: a for a in (Search(db), Recommend(db), Knowledge(db))}
+        self.agents = {
+            a.name: a for a in (Search(db), Recommend(db), Knowledge(db), General())
+        }
 
     def handle(self, message, session):
         # Only the original user input reaches the command handlers. Agent
@@ -87,6 +91,17 @@ class Orchestrator(Agent):
             answer = self.analytics.handle(message.removeprefix("/analytics "), session)
             answer.data["route"] = "analytics"
             return answer
+        if re.search(
+            r"\bmy (?:friend|partner|family) (?:recommended|suggested|watched)\b",
+            message,
+            re.IGNORECASE,
+        ):
+            return AgentResult(
+                "I don't have their viewing history. Which titles did they mention?",
+                {"route": "unclear"},
+            )
+        if using_plan():
+            return respond(self, message, session)
         route = classify(message)
         name = route.intent if route.confidence >= self.threshold else "unclear"
         logging.getLogger(__name__).info(
