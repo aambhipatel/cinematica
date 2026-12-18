@@ -1,0 +1,13 @@
+.venv
+.uv-cache
+.pytest_cache
+.ruff_cache
+__pycache__
+*.pyc
+.env
+data/cache
+data/hf
+tests
+evals
+docs
+scripts

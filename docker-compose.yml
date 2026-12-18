@@ -1,0 +1,45 @@
+services:
+  app:
+    build:
+      context: .
+    ports:
+      - "${PORT:-3000}:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      AGENT_URL: http://agent:8001
+      AGENT_TIMEOUT_MS: ${AGENT_TIMEOUT_MS:-15000}
+      AGENT_RATE_LIMIT: ${AGENT_RATE_LIMIT:-30}
+      AGENT_ORIGIN: ${AGENT_ORIGIN:-http://localhost:3000}
+    depends_on:
+      agent:
+        condition: service_started
+    networks:
+      - default
+      - agent-internal
+    restart: unless-stopped
+
+  agent:
+    build:
+      context: ./cineagent
+    # No published ports: reachable only by the Node app on agent-internal.
+    environment:
+      CINE_DB: ${CINE_DB:-/app/data/real.db}
+      MOCK_LLM: ${MOCK_LLM:-1}
+      EMBEDDINGS: ${EMBEDDINGS:-mock}
+      LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AGENT_TIMEOUT_SECONDS: ${AGENT_TIMEOUT_SECONDS:-20}
+    volumes:
+      - ./cineagent/data:/app/data
+    networks:
+      - agent-internal
+    restart: unless-stopped
+
+networks:
+  agent-internal:
+    internal: true
