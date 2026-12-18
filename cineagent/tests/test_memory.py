@@ -1,3 +1,5 @@
+import pytest
+
 from cineagent.agents.search import Search
 from cineagent.memory.session import Memory, Session
 
@@ -40,3 +42,43 @@ def test_persistence_expiry(db):
     assert not mem.load("b").turns
     now[0] += 5
     assert mem.load("a") == Session("a")
+
+
+@pytest.mark.parametrize(
+    "messages, expected",
+    [
+        (
+            ["thriller movies", "only after 2010", "what about TV shows?"],
+            {"type": "tv", "genres": ["thriller"], "year_min": 2011},
+        ),
+        (
+            ["movies under 120 minutes", "and over 80 minutes", "only French"],
+            {"type": "movie", "language": "fr", "runtime_min": 81, "runtime_max": 119},
+        ),
+        (
+            ["90s dramas", "after 2015 instead", "just the movies"],
+            {"genres": ["drama"], "year_min": 2016, "type": "movie"},
+        ),
+        (
+            ["horror films rated 6", "only rated 8", "what about comedies?"],
+            {"genres": ["comedy"], "min_rating": 8, "type": "movie"},
+        ),
+        (
+            ["top 3 Oscar winning movies", "only before 2000", "find 5 TV shows"],
+            {"type": "tv", "limit": 5},
+        ),
+    ],
+)
+def test_scripted_conversation(db, messages, expected):
+    agent = Search(db)
+    for i, message in enumerate(messages):
+        memory = Memory(db)
+        session = memory.load("test")
+        assert len(session.turns) == i
+        response = agent.handle(message, session)
+        assert "filters" in response.data
+        memory.save(session, message, response.text)
+    final = Memory(db).load("test")
+    assert final.filters.active() == expected
+    assert [turn[0] for turn in final.turns] == messages
+    assert Memory(db).load("other") == Session("other")

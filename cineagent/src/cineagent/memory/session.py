@@ -5,7 +5,7 @@ import re
 import time
 from dataclasses import dataclass, field
 
-from cineagent.agents.parser import Filters
+from cineagent.db.filters import Filters
 
 
 @dataclass
@@ -34,16 +34,21 @@ class Session:
 
     def merge(self, update, message):
         """New searches reset state. Refinements replace only named fields."""
-        s = message.lower()
+        s = message.strip().lower()
         follow = re.search(
             r"^(only|just|and |but |what about|how about|instead|now |those|the ones|after|before|under|over|from |with |rated|same |that |keep |make )|\b(instead|those|these)\b",
             s,
         )
         active = self.filters.active() if follow else {}
         changes = update.active()
-        if "year_min" in changes and "year_max" in changes:
-            active.pop("year_min", None)
-            active.pop("year_max", None)
+        # A fresh search resets all fields. A refinement keeps omitted bounds,
+        # except when explicitly replacing a range ("instead").
+        if "instead" in s:
+            for prefix in ("year", "runtime"):
+                bounds = (prefix + "_min", prefix + "_max")
+                if any(key in changes for key in bounds):
+                    for key in bounds:
+                        active.pop(key, None)
         return Filters(**(active | changes))
 
     def remember(self, rows):
