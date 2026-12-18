@@ -1,5 +1,6 @@
 """SQL structure is program-owned. User values only enter through bindings."""
 
+from .filters import Filters
 from .store import query
 
 SORT = {
@@ -13,7 +14,7 @@ PROJECTION = """SELECT t.*, (SELECT p.name FROM credits c JOIN people p ON p.id=
  WHERE c.title_id=t.id AND c.role='director' ORDER BY p.id LIMIT 1) AS director FROM titles t"""
 
 
-def where(f):
+def where(f: Filters) -> tuple[str, list]:
     clauses = []
     values = []
     for field, expression in [
@@ -52,7 +53,8 @@ def where(f):
     return " WHERE " + (" AND ".join(clauses) or "1"), values
 
 
-def build(f, after=None):
+def build(f: Filters, after: int | None = None) -> tuple[str, list]:
+    """Return a SELECT and positional bindings. Only trusted fragments form SQL."""
     predicate, params = where(f)
     if after is not None:
         return PROJECTION + predicate + " AND t.id>? ORDER BY t.id LIMIT 50", [
@@ -60,9 +62,11 @@ def build(f, after=None):
             after,
         ]
     order = SORT[f.sort or "rating"]
+    # SQLite treats negative LIMIT as unbounded. Defend even against unvalidated copies.
+    limit = max(1, min(f.limit if f.limit is not None else 10, 50))
     return PROJECTION + predicate + " ORDER BY " + order + " DESC,t.id LIMIT ?", [
         *params,
-        min(f.limit or 10, 50),
+        limit,
     ]
 
 

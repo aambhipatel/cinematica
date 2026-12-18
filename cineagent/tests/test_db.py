@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from cineagent.agents.parser import Filters
 from cineagent.db import query_builder as qb
+from cineagent.db.filters import Filters
 from cineagent.db.store import query
 from scripts.seed import awards, fetch
 from scripts.seed_sample import seed
@@ -25,6 +25,27 @@ def test_bind_every_field(db, field):
         assert payload in params
         assert not qb.search(db, f)
     assert db.execute("SELECT count(*) FROM titles").fetchone()[0] == 240
+
+
+def test_full_sample(db):
+    seed(db)
+    assert db.execute("SELECT count(*) FROM titles").fetchone()[0] == 2000
+    assert db.execute("SELECT count(*) FROM awards").fetchone()[0] == 667
+    winners = qb.search(db, Filters(award="won", sort="year"))
+    assert len(winners) == 10
+    years = [row["year"] for row in winners]
+    assert years == sorted(years, reverse=True)
+    for row in winners:
+        assert db.execute(
+            "SELECT 1 FROM awards WHERE imdb_id=? AND won=1", (row["imdb_id"],)
+        ).fetchone()
+
+
+@pytest.mark.parametrize("requested,expected", [(50, 50), (500, 50), (-1, 1)])
+def test_sql_limit_without_fetch_cap(db, requested, expected):
+    # model_copy bypasses normal validation and fetchall bypasses the driver's cap.
+    f = Filters().model_copy(update={"limit": requested})
+    assert len(db.execute(*qb.build(f)).fetchall()) == expected
 
 
 def test_sql_style():
