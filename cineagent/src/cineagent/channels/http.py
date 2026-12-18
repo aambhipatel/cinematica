@@ -1,0 +1,232 @@
+"""Loopback transport for the existing agents. Only the Node proxy supplies session IDs."""
+
+import asyncio
+import json
+import logging
+import os
+import sqlite3
+import time
+from pathlib import Path
+from threading import Lock
+from uuid import uuid4
+
+import uvicorn
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
+from starlette.exceptions import HTTPException
+
+from cineagent.db.store import connect
+from cineagent.orchestrator.router import Orchestrator
+
+app = FastAPI(title="CineAgent", docs_url=None, redoc_url=None, openapi_url=None)
+log = logging.getLogger("uvicorn.error.cineagent")
+TIMEOUT = float(os.getenv("AGENT_TIMEOUT_SECONDS", "20"))
+# Keep a bounded set of locks so concurrent turns can't overwrite the same history.
+locks = [Lock() for _ in range(64)]
+
+
+class SessionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    session_id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,128}$")
+
+
+class Chat(SessionRequest):
+    message: str = Field(min_length=1, max_length=1000, pattern=r"\S")
+
+
+class Draft(SessionRequest):
+    body: str | None = Field(None, min_length=1, max_length=5000, pattern=r"\S")
+
+
+class DraftAction(SessionRequest):
+    draft_id: str = Field(pattern=r"^[0-9a-f]{16}$")
+
+
+class Edit(DraftAction):
+    body: str = Field(min_length=1, max_length=5000, pattern=r"\S")
+
+
+def error(status, code, message):
+    return JSONResponse(
+        {"error": {"code": code, "message": message}}, status_code=status
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request, exc):
+    # FastAPI's default validation details echo rejected inputs.
+    return error(422, "INVALID_REQUEST", "Check the request fields and length limits.")
+
+
+@app.exception_handler(HTTPException)
+async def http_error(request, exc):
+    return error(exc.status_code, "HTTP_ERROR", "Request not supported.")
+
+
+@app.middleware("http")
+async def boundary(request: Request, call_next):
+    started = time.monotonic()
+    request_id = uuid4().hex
+    request.state.deadline = started + TIMEOUT
+    try:
+        async with asyncio.timeout(TIMEOUT):
+            response = await call_next(request)
+    except TimeoutError:
+        response = error(504, "TIMEOUT", "Assistant request timed out.")
+    except sqlite3.Error:
+        response = error(503, "DATABASE_UNAVAILABLE", "Assistant database unavailable.")
+    except Exception:  # noqa: BLE001 - never expose provider errors or request text
+        response = error(500, "ASSISTANT_ERROR", "Assistant request failed.")
+    response.headers["X-Request-ID"] = request_id
+    response.headers["Cache-Control"] = "no-store"
+    elapsed = round((time.monotonic() - started) * 1000, 1)
+    log.info(json.dumps({"request_id": request_id, "duration_ms": elapsed}))
+    return response
+
+
+def catalog_path():
+    default = "data/real.db" if Path("data/real.db").is_file() else "data/sample.db"
+    path = Path(os.getenv("CINE_DB") or default)
+    if not path.is_file():
+        raise sqlite3.OperationalError("Missing catalog")
+    return path
+
+
+@app.get("/healthz")
+async def health():
+    return {"status": "ok"}
+
+
+def check_database():
+    with connect(catalog_path()) as db:
+        db.execute("SELECT id FROM titles LIMIT 1").fetchone()
+    return {"status": "ready"}
+
+
+@app.get("/readyz")
+async def ready():
+    return await asyncio.to_thread(check_database)
+
+
+def draft_state(db, owner, did):
+    row = db.execute(
+        """SELECT id AS draft_id,body,revision,approved_revision,sent
+           FROM drafts WHERE id=? AND owner=?""",
+        (did, owner),
+    ).fetchone()
+    if row is None:
+        raise PermissionError
+    return {
+        "draft_id": did,
+        "body": row["body"],
+        "revision": row["revision"],
+        "approved": row["revision"] == row["approved_revision"],
+        "sent": bool(row["sent"]),
+    }
+
+
+def chat_reply(db, bot, owner, payload):
+    answer = bot.chat(payload.message, owner)
+    data = answer.data
+    results = data.get("results", [])
+    for item in results:
+        row = db.execute(
+            "SELECT imdb_id FROM titles WHERE id=?", (item["id"],)
+        ).fetchone()
+        item["imdb_id"] = row[0] if row else None
+    citations = []
+    if cid := data.get("citation"):
+        row = db.execute(
+            "SELECT title FROM titles WHERE id=?", (cid.split(":", 1)[0],)
+        ).fetchone()
+        citations.append(
+            {"chunk_id": cid, "title": row[0] if row else None, "quote": data["quote"]}
+        )
+    reply = {
+        "reply": answer.text,
+        "results": results,
+        "citations": citations,
+        "needs_clarification": data.get("route") == "unclear",
+    }
+    if did := data.get("draft_id"):
+        reply["pending_draft"] = draft_state(db, owner, did)
+    return reply
+
+
+def mail_action(db, bot, owner, action, payload):
+    """All state changes go through Email, including direct HTTP sends."""
+    mail = bot.email
+    if action == "draft":
+        if payload.body is None:
+            result = mail.handle("/draft", bot.memory.load(owner))
+            if not (did := result.data.get("draft_id")):
+                return error(409, "NO_WATCHLIST", "Search for titles before drafting.")
+        else:
+            did = mail.draft(owner, payload.body)
+    else:
+        did = payload.draft_id
+        if action == "edit":
+            mail.edit(owner, did, payload.body)
+        elif action == "approve":
+            mail.approve(owner, did)
+        elif action == "send":
+            mail.send(owner, did)
+        else:
+            raise ValueError
+    return draft_state(db, owner, did)
+
+
+def dispatch(action, payload, deadline):
+    """Create, use and close SQLite on one worker. Keep browser and CLI owners separate."""
+    owner = "web:" + payload.session_id
+    lock = locks[hash(owner) % len(locks)]
+    if not lock.acquire(timeout=max(0, deadline - time.monotonic())):
+        raise TimeoutError
+    try:
+        with connect(catalog_path()) as db:
+            bot = Orchestrator(db)
+            if time.monotonic() >= deadline:
+                raise TimeoutError
+            if action == "chat":
+                return chat_reply(db, bot, owner, payload)
+            try:
+                return mail_action(db, bot, owner, action, payload)
+            except PermissionError:
+                return error(
+                    409, "DRAFT_CONFLICT", "Draft unavailable or approval required."
+                )
+            except ValueError:
+                return error(422, "INVALID_DRAFT", "Check the draft text.")
+    finally:
+        lock.release()
+
+
+@app.post("/chat")
+async def chat(payload: Chat, request: Request):
+    return await asyncio.to_thread(dispatch, "chat", payload, request.state.deadline)
+
+
+@app.post("/email/draft")
+async def draft(payload: Draft, request: Request):
+    return await asyncio.to_thread(dispatch, "draft", payload, request.state.deadline)
+
+
+@app.post("/email/approve")
+async def approve(payload: DraftAction, request: Request):
+    return await asyncio.to_thread(dispatch, "approve", payload, request.state.deadline)
+
+
+@app.post("/email/edit")
+async def edit(payload: Edit, request: Request):
+    return await asyncio.to_thread(dispatch, "edit", payload, request.state.deadline)
+
+
+@app.post("/email/send")
+async def send(payload: DraftAction, request: Request):
+    return await asyncio.to_thread(dispatch, "send", payload, request.state.deadline)
+
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="127.0.0.1", port=8001, access_log=False)
