@@ -1,0 +1,68 @@
+{"query":"90s thrillers","expected":{"genres":["thriller"],"year_min":1990,"year_max":1999}}
+{"query":"find 5 sci-fi movies after 2001","expected":{"limit":5,"genres":["science fiction"],"type":"movie","year_min":2002}}
+{"query":"only the ones after 2010","expected":{"year_min":2011}}
+{"query":"what about TV shows instead?","expected":{"type":"tv"}}
+{"query":"horror films before 1980","expected":{"genres":["horror"],"type":"movie","year_max":1979}}
+{"query":"newest drama series","expected":{"sort":"year","genres":["drama"],"type":"tv"}}
+{"query":"movies rated 7.5 or higher","expected":{"min_rating":7.5,"type":"movie"}}
+{"query":"top 10 comedies","expected":{"limit":10,"sort":"rating","genres":["comedy"]}}
+{"query":"show me 7 animated movies","expected":{"limit":7,"type":"movie","genres":["animation"]}}
+{"query":"action adventure films","expected":{"genres":["action","adventure"],"type":"movie"}}
+{"query":"war documentaries","expected":{"genres":["documentary","war"]}}
+{"query":"longest French films","expected":{"sort":"runtime","language":"fr","type":"movie"}}
+{"query":"top 3 films from Japan","expected":{"sort":"rating","limit":3,"type":"movie","country":"JP"}}
+{"query":"movies directed by Sofia Coppola","expected":{"type":"movie","director":"Sofia Coppola"}}
+{"query":"starring Tom Hanks","expected":{"people":["Tom Hanks"]}}
+{"query":"featuring Viola Davis after 2000","expected":{"people":["Viola Davis"],"year_min":2001}}
+{"query":"films by Akira Kurosawa","expected":{"type":"movie","director":"Akira Kurosawa"}}
+{"query":"shows from Canada","expected":{"type":"tv","country":"CA"}}
+{"query":"Oscar winners from the 1980s","expected":{"award":"won","year_min":1980,"year_max":1989}}
+{"query":"nominated dramas","expected":{"award":"nominated","genres":["drama"]}}
+{"query":"Oscar nominees that lost","expected":{"award":"lost"}}
+{"query":"films that won an Academy Award","expected":{"type":"movie","award":"won"}}
+{"query":"Japanese mysteries","expected":{"language":"ja","genres":["mystery"]}}
+{"query":"Korean crime series since 2019","expected":{"language":"ko","genres":["crime"],"type":"tv","year_min":2019}}
+{"query":"English movies until 1979","expected":{"language":"en","type":"movie","year_max":1979}}
+{"query":"Hindi films from India","expected":{"language":"hi","country":"IN","type":"movie"}}
+{"query":"TV from Spain","expected":{"type":"tv","country":"ES"}}
+{"query":"popular Spanish movies","expected":{"sort":"popularity","language":"es","type":"movie"}}
+{"query":"German films under 2 hours","expected":{"language":"de","type":"movie","runtime_max":119}}
+{"query":"romantic comedies over 80 min","expected":{"genres":["comedy","romance"],"runtime_min":81}}
+{"query":"Italian dramas at most 100 minutes","expected":{"language":"it","genres":["drama"],"runtime_max":100}}
+{"query":"at least 2 hours","expected":{"runtime_min":120}}
+{"query":"shorter than 95 minutes","expected":{"runtime_max":94}}
+{"query":"longer than 3 hrs","expected":{"runtime_min":181}}
+{"query":"action rated at least 8","expected":{"min_rating":8,"genres":["action"]}}
+{"query":"score 6.2 or better","expected":{"min_rating":6.2}}
+{"query":"rating >= 9","expected":{"min_rating":9}}
+{"query":"science fiction shows","expected":{"genres":["science fiction"],"type":"tv"}}
+{"query":"sci fi before 2000","expected":{"genres":["science fiction"],"year_max":1999}}
+{"query":"westerns from 1962","expected":{"genres":["western"],"year_min":1962,"year_max":1962}}
+{"query":"family movies between 2005 and 2012","expected":{"genres":["family"],"type":"movie","year_min":2005,"year_max":2012}}
+{"query":"films 1950-1960","expected":{"type":"movie","year_min":1950,"year_max":1960}}
+{"query":"fantasy 2001 to 2003","expected":{"genres":["fantasy"],"year_min":2001,"year_max":2003}}
+{"query":"films with most votes","expected":{"type":"movie","sort":"vote count"}}
+{"query":"latest 2020s releases","expected":{"sort":"year","year_min":2020,"year_max":2029}}
+{"query":"highest rated animation","expected":{"sort":"rating","genres":["animation"]}}
+{"query":"first 12 horror movies","expected":{"limit":12,"genres":["horror"],"type":"movie"}}
+{"query":"thrilers in the 70s","expected":{"genres":["thriller"],"year_min":1970,"year_max":1979}}
+{"query":"comdies from France","expected":{"genres":["comedy"],"country":"FR"}}
+{"query":"TV dramas from the UK","expected":{"type":"tv","genres":["drama"],"country":"GB"}}
+{"query":"show me movies from 99","expected":{"answerable":false}}
+{"query":"movies from 1999 or 2001","expected":{"answerable":false}}
+{"query":"movies after 2010 before 2000","expected":{"answerable":false}}
+{"query":"under 70 minutes over 120 minutes","expected":{"answerable":false}}
+{"query":"top 500 films","expected":{"answerable":false}}
+{"query":"movies my friend recommended","expected":{"answerable":false}}
+{"query":"what have I watched?","expected":{"answerable":false}}
+{"query":"films on Netflix","expected":{"answerable":false}}
+{"query":"highest budget movies","expected":{"answerable":false}}
+{"query":"box office in 2015","expected":{"answerable":false}}
+{"query":"weather tomorrow","expected":{"answerable":false}}
+{"query":"top rated movies rated 12","expected":{"answerable":false}}
+{"query":"thrillers rated 8 under 90 minutes","expected":{"genres":["thriller"],"min_rating":8,"runtime_max":89}}
+{"query":"French Oscar winning films after 1999","expected":{"type":"movie","language":"fr","award":"won","year_min":2000}}
+{"query":"1990s sci-fi TV shows with a rating of 8","expected":{"genres":["science fiction"],"type":"tv","year_min":1990,"year_max":1999,"min_rating":8}}
+{"query":"show me a movie about isolation","expected":{"type":"movie","topic":"show me a movie about isolation"}}
+{"query":"films from the early nineties","expected":{"type":"movie","year_min":1990,"year_max":1993}}
+{"query":"Oscar-nominated movies starring Meryl Streep","expected":{"award":"nominated","type":"movie","people":["Meryl Streep"]}}
