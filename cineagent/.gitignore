@@ -1,0 +1,12 @@
+.venv/
+.uv-cache/
+.env
+*.egg-info/
+__pycache__/
+.*_cache/
+data/
+*.db*
+*.sqlite*
+build/
+dist/
+*.log
