@@ -1,9 +1,84 @@
 """Central model boundary. Only validated objects can leave the text adapter."""
 
+import hashlib
 import os
+import re
 import time
+from functools import lru_cache
 
 import httpx
+import numpy as np
+
+
+@lru_cache(maxsize=1)
+def local_model():
+    import torch
+    from sentence_transformers import SentenceTransformer
+
+    torch.set_num_threads(min(4, os.cpu_count() or 1))
+    return SentenceTransformer(
+        "sentence-transformers/all-MiniLM-L6-v2",
+        cache_folder=os.getenv("MODEL_CACHE", "data/hf/hub"),
+        device="cpu",
+        local_files_only=os.getenv("HF_HUB_OFFLINE") == "1",
+    )
+
+
+def backend():
+    return os.getenv("EMBEDDINGS") or (
+        "openai" if os.getenv("OPENAI_API_KEY") else "local"
+    )
+
+
+def tokens(text):
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def embed(texts, provider=None):
+    """All backends yield unit float32 vectors so dot products are cosines."""
+    provider = provider or backend()
+    if provider == "local":
+        vectors = local_model().encode(texts, show_progress_bar=False)
+    elif provider == "openai":
+
+        def fetch():
+            result = request(
+                "https://api.openai.com/v1/embeddings",
+                {"Authorization": "Bearer " + os.environ["OPENAI_API_KEY"]},
+                {"model": "text-embedding-3-small", "input": texts},
+            )
+            return [
+                r["embedding"] for r in sorted(result["data"], key=lambda r: r["index"])
+            ]
+
+        vectors = retry(fetch)
+    elif provider == "mock":
+        vectors = np.zeros((len(texts), 512), dtype=np.float32)
+        for i, text in enumerate(texts):
+            for word in tokens(text):
+                if word not in {
+                    "a",
+                    "of",
+                    "in",
+                    "to",
+                    "the",
+                    "is",
+                    "and",
+                    "what",
+                    "for",
+                    "about",
+                    "where",
+                    "movies",
+                    "film",
+                    "an",
+                }:
+                    vectors[
+                        i, int(hashlib.sha256(word.encode()).hexdigest()[:8], 16) % 512
+                    ] += 1
+    else:
+        raise ValueError("Unknown EMBEDDINGS setting")
+    values = np.asarray(vectors, dtype=np.float32)
+    return values / np.maximum(np.linalg.norm(values, axis=1, keepdims=True), 1e-9)
 
 
 def request(url, headers, body):
