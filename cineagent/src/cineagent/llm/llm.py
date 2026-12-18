@@ -5,15 +5,35 @@ import json
 import os
 import re
 import time
+from contextlib import contextmanager
 from contextvars import ContextVar
-from functools import lru_cache
+from pathlib import Path
+from threading import Lock, Thread
 
 import httpx
 import numpy as np
 
+from cineagent.orchestrator.trace import step
+
 from .signin import RESOURCE, PlanError
 
 active_plan = ContextVar("active_plan", default=None)
+_model_lock = Lock()
+_model = None
+_pool = ContextVar("chatgpt_http", default=None)
+
+
+@contextmanager
+def plan_session(plan):
+    """Reuse connections only during the current user's login."""
+    with httpx.Client(limits=httpx.Limits(keepalive_expiry=60)) as client:
+        account = active_plan.set(plan)
+        pool = _pool.set(client)
+        try:
+            yield
+        finally:
+            _pool.reset(pool)
+            active_plan.reset(account)
 
 
 def using_plan():
@@ -40,14 +60,22 @@ def plan_error(status, request_id="", code=""):
 
 
 def models(plan):
-    response = httpx.get(RESOURCE + "/models", headers=plan.headers(), timeout=20)
+    response = (_pool.get() or httpx).get(
+        RESOURCE + "/models", headers=plan.headers(), timeout=20
+    )
     if response.status_code != 200:
         raise plan_error(response.status_code, response.headers.get("x-request-id"))
     catalog = response.json()
     choices = []
+    plan.quick_models = set()
     for model in catalog.get("models", catalog.get("data", [])):
         slug = model.get("slug") or model.get("id")
         if slug and model.get("visibility", "list") == "list":
+            levels = model.get("supported_reasoning_levels") or []
+            if any(
+                (v.get("effort") if isinstance(v, dict) else v) == "low" for v in levels
+            ):
+                plan.quick_models.add(slug)
             choices.append((slug, model.get("display_name") or slug))
     if not choices:
         raise PlanError("No models are available for the selected plan.")
@@ -100,7 +128,10 @@ def plan_request(plan, prompt, message, schema):
             }
         },
     }
-    with httpx.stream(
+    if plan.model in getattr(plan, "quick_models", ()):
+        body["reasoning"] = {"effort": "low"}
+    step("ChatGPT / " + schema["title"] + " request")
+    with (_pool.get() or httpx).stream(
         "POST",
         RESOURCE + "/responses",
         headers=plan.headers(),
@@ -120,18 +151,50 @@ def plan_request(plan, prompt, message, schema):
         return read_events(response.iter_lines(), rid)
 
 
-@lru_cache(maxsize=1)
-def local_model():
+def _load_model(cached_only):
+    os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
     import torch
     from sentence_transformers import SentenceTransformer
+    from transformers.utils import logging as transformers_logging
+
+    transformers_logging.disable_progress_bar()
 
     torch.set_num_threads(min(4, os.cpu_count() or 1))
     return SentenceTransformer(
         "sentence-transformers/all-MiniLM-L6-v2",
         cache_folder=os.getenv("MODEL_CACHE", "data/hf/hub"),
         device="cpu",
-        local_files_only=os.getenv("HF_HUB_OFFLINE") == "1",
+        local_files_only=cached_only or os.getenv("HF_HUB_OFFLINE") == "1",
     )
+
+
+def local_model(cached_only=False):
+    global _model
+    with _model_lock:
+        if _model is None:
+            _model = _load_model(cached_only)
+        return _model
+
+
+def warm_up():
+    """Overlap cached CPU model loading with sign-in. Never download on startup."""
+    cache = Path(os.getenv("MODEL_CACHE", "data/hf/hub"))
+    if (
+        backend() != "local"
+        or not (
+            cache / "models--sentence-transformers--all-MiniLM-L6-v2" / "snapshots"
+        ).is_dir()
+    ):
+        return
+
+    def load():
+        try:
+            local_model(cached_only=True)
+        except (ImportError, OSError, RuntimeError):
+            # An explicit semantic request can retry and report a load error.
+            return
+
+    Thread(target=load, name="MiniLM").start()
 
 
 def backend():
@@ -248,6 +311,7 @@ def generate(prompt, message, model, mock):
     messages = [{"role": "user", "content": message}]
 
     def attempt():
+        step(provider.capitalize() + " / " + model.__name__ + " request")
         if provider == "openai":
             body = {
                 "model": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),

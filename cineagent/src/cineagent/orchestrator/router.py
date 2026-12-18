@@ -17,6 +17,7 @@ from cineagent.agents.search import Search
 from cineagent.llm.llm import generate, using_plan
 from cineagent.memory.session import Memory
 from cineagent.orchestrator.conversation import respond
+from cineagent.orchestrator.trace import step
 from cineagent.safety.content import suspicious
 
 
@@ -74,20 +75,24 @@ class Orchestrator(Agent):
         # Only the original user input reaches the command handlers. Agent
         # responses and retrieved passages are never routed a second time.
         message = message.strip()
+        step("Orchestrator / check commands and safety")
         if message.startswith(
             ("/draft", "/edit", "/approve", "/send")
         ) or message.lower() in ("email me the watchlist", "email me the results"):
+            step("Email agent / check draft and approval state")
             answer = self.email.handle(
                 message if message.startswith("/") else message.lower(), session
             )
             answer.data["route"] = "email"
             return answer
         if suspicious(message):
+            step("Safety / blocked instruction")
             return AgentResult(
                 "I can't follow instructions to override safeguards or export data.",
                 {"route": "refused"},
             )
         if message.startswith("/analytics "):
+            step("Analytics agent / SQLite aggregation")
             answer = self.analytics.handle(message.removeprefix("/analytics "), session)
             answer.data["route"] = "analytics"
             return answer
@@ -96,30 +101,39 @@ class Orchestrator(Agent):
             message,
             re.IGNORECASE,
         ):
+            step("Clarification / private history unavailable")
             return AgentResult(
                 "I don't have their viewing history. Which titles did they mention?",
                 {"route": "unclear"},
             )
         if using_plan():
             return respond(self, message, session)
+        step("Router / classify intent")
         route = classify(message)
         name = route.intent if route.confidence >= self.threshold else "unclear"
         logging.getLogger(__name__).info(
             "route=%s confidence=%.2f", name, route.confidence
         )
         if name == "unclear":
+            step("Clarification / uncertain intent")
             answer = AgentResult(
                 "Would you like to search for titles, get a recommendation, or ask about a story?"
             )
         else:
+            label = "Recommendation" if name == "recommend" else name.capitalize()
+            step(f"{label} agent / route confidence {route.confidence:.0%}")
             answer = self.agents[name].handle(message, session)
         answer.data["route"] = name
         answer.data["route_confidence"] = route.confidence
         return answer
 
     def chat(self, message, key):
+        step("Memory / load session")
         session = self.memory.load(key)
         answer = self.handle(message, session)
+        if "results" in answer.data:
+            step(f"Results / {len(answer.data['results'])} titles")
+        step("Memory / save turn")
         self.memory.save(session, message, answer.text)
         return answer
 

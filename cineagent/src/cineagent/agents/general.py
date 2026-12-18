@@ -54,7 +54,10 @@ class General(Agent):
             Reply,
             lambda: {"answer": "Connect a live provider for film discussion."},
         )
-        return AgentResult("Film discussion (model knowledge)\n" + reply.answer)
+        return self.present(reply.answer)
+
+    def present(self, answer):
+        return AgentResult("Film discussion (model knowledge)\n" + answer)
 
 
 if __name__ == "__main__":

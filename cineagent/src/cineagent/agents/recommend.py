@@ -5,6 +5,7 @@ import re
 
 from cineagent.db.query_builder import PROJECTION
 from cineagent.db.store import connect, query
+from cineagent.orchestrator.trace import step
 from cineagent.retrieval.index import Index, catalog
 
 from .base import Agent, AgentResult, standalone
@@ -55,12 +56,16 @@ class Recommend(Agent):
         ]
         if not rows:
             return []
-        scores = Index(self.db, rows).scores(seed["overview"] if seed else description)
+        scores = Index(self.db, rows).scores(
+            seed["overview"] if seed else description, reusable=bool(seed)
+        )
+        step(f"Hybrid ranking / {len(rows)} eligible titles")
         for r, cosine in zip(rows, scores):
             r["score"] = self.weight * structured(r, seed) + (1 - self.weight) * float(
                 cosine
             )
         picks = []
+        step("SQLite / verify comparable titles")
         for row in sorted(rows, key=lambda r: (-r["score"], r["id"])):
             comps = comparisons(self.db, row, seed["id"] if seed else row["id"])
             if len(comps) == 2:
@@ -74,6 +79,7 @@ class Recommend(Agent):
         seed = None
         filters = session.filters
         if match:
+            step("Seed lookup / resolve reference and fetch title")
             target = match[1].strip(' "?.')
             if re.search(
                 r"^(?:the )?(?:first|second|third|fourth|fifth|last|\d+\w\w|that|this|it)\b",
@@ -96,10 +102,12 @@ class Recommend(Agent):
             if len(found) != 1:
                 return AgentResult("Which single title should I use as the seed?")
             seed = found[0]
+            step("Parser / apply recommendation constraints")
             prefix = offline(message[: match.start()])
             if prefix.filters:
                 filters = Filters(**(filters.active() | prefix.filters.active()))
         else:
+            step("Parser / extract description filters")
             parsed = offline(message)
             if parsed.filters:
                 filters = parsed.filters

@@ -4,6 +4,8 @@ CineAgent is a Python 3.11+ film and TV assistant. Search a SQLite catalog, refi
 
 ## Continue with ChatGPT
 
+On Windows with the project virtual environment installed, double-click `Start-CineAgent.cmd` to launch the interactive demo in the film-club session.
+
 Install with `python -m pip install -e ".[dev,local]"`. Run `python -m scripts.seed_sample` if neither database exists. Start `make chatgpt` or `python -m cineagent.channels.cli --chatgpt`. Sign in through your browser, review the permissions, then return to the terminal to choose an available model. Use `/model` to switch and `/logout` to end the session.
 
 Try “I loved Interstellar but found Tenet confusing. Suggest three different movies.” Then ask “Compare Nolan and Villeneuve without spoilers.” Recommendations come from local candidates. GPT orders them and explains its choices. General film discussion uses model knowledge and can be wrong. Questions about specific summaries still use cited catalog text.
@@ -11,6 +13,14 @@ Try “I loved Interstellar but found Tenet confusing. Suggest three different m
 Eligible requests can consume your ChatGPT plan allowance or credits. A turn may use multiple calls. You can review limits in ChatGPT Settings → Usage. This mode sends your questions, recent conversation, filters, title references and selected candidate metadata to OpenAI. Local embeddings, SQL and draft approvals stay in the app. No API key fallback is used. See [OpenAI's sign-in guide](https://developers.openai.com/siwc/token-sharing-open-source).
 
 The browser redirects to a temporary listener on 127.0.0.1. CineAgent checks state, PKCE, signed identity, nonce and plan scope. Access and refresh tokens live in process memory only. A normal exit attempts to revoke the session. The host UUID, issued client IDs and hashed account identifiers live under the user's local application data directory in CineAgent/registrations.json. Sign in again on restart. Use `--chatgpt --new-account` for another account or `--chatgpt --consent` to request sharing after declining it. Histories are separated by registration and session and retained in local SQLite for the existing 30-minute window.
+
+## Follow the route
+
+Each prompt displays a live timeline in the terminal. Elapsed times start at submission. The gap between rows shows how long the preceding operation took. The final row includes the SQLite session save. Use `/trace` to toggle the view. The trace contains operation names, counts and timing, never raw prompts, draft text or tokens.
+
+Exact requests like “top 5 thriller movies” and “Summarize Interstellar” can run locally. A simple “recommend movies like Interstellar” can skip remote classification and use one GPT call for personalization. General film answers can arrive in the same request as routing. The client reuses connections within a login and requests low reasoning effort when the selected model advertises it.
+
+MiniLM warms up from disk during startup. A first free-text search can still wait for the encoder if issued immediately. Catalog vectors and fixed retrieval phrases are cached by content. A novel user query is encoded in memory. Model-loading progress bars are suppressed.
 
 ## Choose a catalog
 
@@ -76,7 +86,7 @@ Run `make lint`, `make test` and `make eval` after installing both extras. Pytho
 
 | Check | Measured result |
 |---|---|
-| pytest and lint | 79 passed, Ruff and Black passed (including simulated sign-in and model responses) |
+| pytest and lint | 82 passed, Ruff and Black passed (including simulated sign-in and model responses) |
 | Mock parsing exact matches | 20/20 and 68/68 extended |
 | Mock routing | 20/20 |
 | MiniLM precision@5, warm p95 | 100%, 38.27 ms |

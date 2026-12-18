@@ -39,3 +39,20 @@ def test_no_remote_embeddings(monkeypatch):
     monkeypatch.setenv("EMBEDDINGS", "openai")
     with pytest.raises(ValueError):
         llm.embed(["never sent"])
+
+
+def test_cached_recommendations_do_not_reload_encoder(db, monkeypatch):
+    import pytest
+
+    from cineagent.agents.knowledge import Knowledge
+    from cineagent.agents.recommend import Recommend
+
+    def ask():
+        return [
+            Recommend(db).handle("movies like Orbit 1", Session("a")).text,
+            Knowledge(db).handle("Summarize Orbit 1", Session("a")).text,
+        ]
+
+    first = ask()
+    monkeypatch.setattr(llm, "embed", lambda *a: pytest.fail("re-encoded cached text"))
+    assert ask() == first

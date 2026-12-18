@@ -13,16 +13,18 @@ from cineagent.db.store import connect
 from cineagent.llm import llm
 from cineagent.llm.signin import PlanError, sign_in
 from cineagent.orchestrator.router import Orchestrator
+from cineagent.orchestrator.trace import timeline
 
 HELP = """Search for movies or shows, ask about a story, or try 'more like the second one'.
 /analytics runtime trends    /draft    /edit ID text    /approve ID    /send ID
-/help    /quit    Mail delivery is simulated locally."""
+/trace toggles the route view    /help    /quit    Mail delivery is simulated locally."""
 
 
 def demonstration(bot, key, real=False):
     def turn(message):
         print("> " + message)
-        answer = bot.chat(message, key)
+        with timeline():
+            answer = bot.chat(message, key)
         print(answer.text)
         return answer
 
@@ -107,14 +109,14 @@ def live_chat(bot, args):
             != "r"
         ):
             return
-    token = llm.active_plan.set(plan)
     try:
-        if not choose_model(plan):
-            return
-        print(
-            "Try: I liked Interstellar but found Tenet confusing. What should I watch?"
-        )
-        loop(bot, "chatgpt:" + plan.account + ":" + args.session)
+        with llm.plan_session(plan):
+            if not choose_model(plan):
+                return
+            print(
+                "Try: I liked Interstellar but found Tenet confusing. What should I watch?"
+            )
+            loop(bot, "chatgpt:" + plan.account + ":" + args.session)
     except PlanError as exc:
         print(exc)
     except (httpx.HTTPError, KeyError, ValueError):
@@ -122,12 +124,12 @@ def live_chat(bot, args):
             "Couldn't load this account's model list. Check your connection and plan access."
         )
     finally:
-        llm.active_plan.reset(token)
         plan.logout()
 
 
 def loop(bot, key):
     print(HELP)
+    trace = True
     while True:
         try:
             message = input("> ").strip()
@@ -137,13 +139,17 @@ def loop(bot, key):
             break
         if message == "/help":
             print(HELP)
+        elif message == "/trace":
+            trace = not trace
+            print("Route view on" if trace else "Route view off")
         elif message:
             try:
                 if message == "/model" and llm.using_plan():
                     if not choose_model(llm.active_plan.get()):
                         return
                     continue
-                answer = bot.chat(message, key).text
+                with timeline(trace):
+                    answer = bot.chat(message, key).text
                 print("".join(c for c in answer if c.isprintable() or c in "\n\t"))
             except PlanError as exc:
                 print(exc)
@@ -209,6 +215,7 @@ def main():
             print("     recommend movies like Interstellar")
             print("     Summarize Interstellar")
         bot = Orchestrator(db)
+        llm.warm_up()
         try:
             if args.chatgpt:
                 live_chat(bot, args)

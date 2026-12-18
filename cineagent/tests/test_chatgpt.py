@@ -60,6 +60,37 @@ def test_no_paid_fallback(plan, monkeypatch):
         General().handle("explain", Session("a"))
 
 
+def test_fast_paths(db, plan, monkeypatch):
+    bot = Orchestrator(db)
+    requests = []
+
+    def reply(current, prompt, message, schema):
+        requests.append(schema["title"])
+        if schema["title"] == "Selection":
+            return '{"picks":[]}'
+        return json.dumps(
+            {
+                "intent": "general",
+                "confidence": 0.98,
+                "question": "Compare styles",
+                "discussion": "Two distinct styles.",
+                "filters": None,
+                "varied": False,
+                "exclude": [],
+                "favorite": None,
+            }
+        )
+
+    monkeypatch.setattr(llm, "plan_request", reply)
+    assert len(bot.chat("top 3 thriller movies", "a").data["results"]) == 3
+    assert "citation" in bot.chat("Summarize Orbit 1", "a").data
+    assert not requests
+    assert "Two distinct" in bot.chat("Compare their styles", "a").text
+    assert requests == ["Decision"]
+    assert bot.chat("recommend movies like Orbit 1", "a").data["results"]
+    assert requests == ["Decision", "Selection"]
+
+
 def test_conversation(db, plan, monkeypatch):
     bot = Orchestrator(db)
     calls = []
@@ -152,6 +183,7 @@ def test_cli_login_through_logout(db, plan, monkeypatch, capsys):
     from cineagent.channels import cli
 
     monkeypatch.setattr(cli, "sign_in", lambda *args: plan)
+    monkeypatch.setattr(llm, "warm_up", lambda: None)
     monkeypatch.setattr(
         llm, "models", lambda account: [("model-a", "First"), ("model-b", "Second")]
     )

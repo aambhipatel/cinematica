@@ -3,6 +3,7 @@
 import re
 
 from cineagent.db.store import connect, query
+from cineagent.orchestrator.trace import step
 from cineagent.retrieval.index import Index
 from cineagent.safety.content import suspicious
 
@@ -93,9 +94,12 @@ class Knowledge(Agent):
         self.k = k
 
     def handle(self, message, session):
+        step("SQLite / resolve title")
         title = resolve(self.db, message, session)
         if not title:
+            step("Evidence / missing or ambiguous title")
             return AgentResult(REFUSAL)
+        step("Retrieval / screen and chunk sources")
         docs = passages(self.db, title["id"])
         question = re.sub(re.escape(title["title"]), "", message, flags=re.IGNORECASE)
         if re.search(
@@ -113,7 +117,10 @@ class Knowledge(Agent):
         for doc in docs:
             label = "Plot summary. " if required is None else ""
             doc["indexed"] = label + doc["text"]
-        ranked = Index(self.db, docs, "indexed").rank(topic, self.k)
+        ranked = Index(self.db, docs, "indexed").rank(
+            topic, self.k, reusable=required != ""
+        )
+        step(f"Evidence / check {len(ranked)} retrieved chunks")
         retrieved = {doc["id"]: doc["text"] for doc, _ in ranked}
         for doc, score in ranked:
             if score < self.threshold:
@@ -154,6 +161,7 @@ class Knowledge(Agent):
                 )
             if quote:
                 citation = doc["id"]
+                step("Citation / extract supported passage")
                 return AgentResult(
                     f"{quote} [{citation}]",
                     {
@@ -163,6 +171,7 @@ class Knowledge(Agent):
                         "confidence": score,
                     },
                 )
+        step("Evidence / insufficient support")
         return AgentResult(REFUSAL, {"retrieved": retrieved})
 
 

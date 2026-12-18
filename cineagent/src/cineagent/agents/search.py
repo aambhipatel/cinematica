@@ -2,6 +2,7 @@ from pydantic import ValidationError
 
 from cineagent.db.query_builder import search
 from cineagent.db.store import connect
+from cineagent.orchestrator.trace import step
 
 from .base import Agent, AgentResult, standalone
 from .parser import Filters, Parser
@@ -28,16 +29,19 @@ class Search(Agent):
 
     def handle(self, message, session):
         if "that director" in message.lower():
+            step("Memory / resolve director")
             ref = session.reference(message)
             if not ref or not ref.get("director"):
                 return AgentResult("Which director do you mean?")
             update = Filters(director=ref["director"])
         else:
+            step("Parser agent / validate filters")
             result = Parser().handle(message, session)
             if not result.data.pop("answerable"):
                 return result
             update = Filters(**result.data)
         try:
+            step("Memory / apply filter updates")
             filters = session.merge(update, message)
         except ValidationError:
             return AgentResult(
@@ -51,6 +55,7 @@ class Search(Agent):
             from cineagent.retrieval.index import semantic
 
             return listing(session, semantic(self.db, filters))
+        step("SQLite / indexed title search")
         return listing(session, search(self.db, filters))
 
 
