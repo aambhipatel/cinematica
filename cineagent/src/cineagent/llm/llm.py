@@ -43,11 +43,12 @@ def models(plan):
     response = httpx.get(RESOURCE + "/models", headers=plan.headers(), timeout=20)
     if response.status_code != 200:
         raise plan_error(response.status_code, response.headers.get("x-request-id"))
-    choices = [
-        (model["slug"], model.get("display_name") or model["slug"])
-        for model in response.json()["models"]
-        if model.get("visibility") == "list"
-    ]
+    catalog = response.json()
+    choices = []
+    for model in catalog.get("models", catalog.get("data", [])):
+        slug = model.get("slug") or model.get("id")
+        if slug and model.get("visibility", "list") == "list":
+            choices.append((slug, model.get("display_name") or slug))
     if not choices:
         raise PlanError("No models are available for the selected plan.")
     return choices

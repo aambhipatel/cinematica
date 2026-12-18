@@ -230,7 +230,10 @@ def sign_in(new=False, consent=False):
         save()
     clients = saved["clients"]
     client = None
-    if clients and not new:
+    if len(clients) == 1 and not new:
+        client = next(iter(clients))
+        print("Using your saved registration. Use --new-account to switch accounts.")
+    elif clients and not new:
         for i, cid in enumerate(clients, 1):
             print(f"{i}. Saved ChatGPT registration ending {cid[-6:]}")
         selected = (

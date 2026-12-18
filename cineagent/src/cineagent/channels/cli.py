@@ -47,7 +47,25 @@ def demonstration(bot, key, real=False):
 
 
 def choose_model(plan):
-    options = llm.models(plan)
+    while True:
+        try:
+            options = llm.models(plan)
+            break
+        except PlanError as exc:
+            print(exc)
+        except (
+            httpx.HTTPError,
+            ValueError,
+            KeyError,
+            TypeError,
+            AttributeError,
+        ) as exc:
+            print(f"Could not load account models ({type(exc).__name__}).")
+        if (
+            input("Enter to retry model loading or Q to log out: ").strip().lower()
+            == "q"
+        ):
+            return False
     for i, (_, label) in enumerate(options, 1):
         print(f"{i}. {label}")
     while True:
@@ -57,7 +75,7 @@ def choose_model(plan):
             print(
                 f"Connected to {label} via your ChatGPT plan. /model changes models, /logout disconnects."
             )
-            return
+            return True
 
 
 def live_chat(bot, args):
@@ -91,7 +109,8 @@ def live_chat(bot, args):
             return
     token = llm.active_plan.set(plan)
     try:
-        choose_model(plan)
+        if not choose_model(plan):
+            return
         print(
             "Try: I liked Interstellar but found Tenet confusing. What should I watch?"
         )
@@ -121,7 +140,8 @@ def loop(bot, key):
         elif message:
             try:
                 if message == "/model" and llm.using_plan():
-                    choose_model(llm.active_plan.get())
+                    if not choose_model(llm.active_plan.get()):
+                        return
                     continue
                 answer = bot.chat(message, key).text
                 print("".join(c for c in answer if c.isprintable() or c in "\n\t"))
