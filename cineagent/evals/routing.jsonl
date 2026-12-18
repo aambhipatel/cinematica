@@ -1,0 +1,20 @@
+{"query":"Find 90s thrillers","expected":"search"}
+{"query":"only after 2010","expected":"search"}
+{"query":"what about TV shows?","expected":"search"}
+{"query":"Japanese movies rated 8","expected":"search"}
+{"query":"top 5 dramas","expected":"search"}
+{"query":"show me comedies under 90 minutes","expected":"search"}
+{"query":"slow-burn space movies about isolation","expected":"search"}
+{"query":"Oscar winners from 2001","expected":"search"}
+{"query":"Recommend something like Orbit 1","expected":"recommend"}
+{"query":"more like the second one","expected":"recommend"}
+{"query":"suggest a movie for tonight","expected":"recommend"}
+{"query":"What should I watch next?","expected":"recommend"}
+{"query":"films similar to Ledger 2","expected":"recommend"}
+{"query":"give me recommendations","expected":"recommend"}
+{"query":"Where does Orbit 1 begin?","expected":"knowledge"}
+{"query":"What recurring symbol is in Harvest 2?","expected":"knowledge"}
+{"query":"Summarize Crown 1","expected":"knowledge"}
+{"query":"What is the plot of Reef 4?","expected":"knowledge"}
+{"query":"Tell me about Circuit 3","expected":"knowledge"}
+{"query":"What happens in the first one?","expected":"knowledge"}

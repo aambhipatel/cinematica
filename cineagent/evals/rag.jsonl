@@ -1,0 +1,30 @@
+{"query":"Where does Orbit 1 begin?","expected":"1:review:0"}
+{"query":"Where does Ledger 1 begin?","expected":"2:review:0"}
+{"query":"Where does Harvest 1 begin?","expected":"3:review:0"}
+{"query":"Where does Lantern 1 begin?","expected":"4:review:0"}
+{"query":"Where does Tempo 1 begin?","expected":"5:review:0"}
+{"query":"Where does Harbor 1 begin?","expected":"6:review:0"}
+{"query":"Where does Summit 1 begin?","expected":"7:review:0"}
+{"query":"Where does Verdict 1 begin?","expected":"8:review:0"}
+{"query":"Where does Pantry 1 begin?","expected":"9:review:0"}
+{"query":"Where does Reef 1 begin?","expected":"10:review:0"}
+{"query":"What object recurs in Crown 1?","expected":"11:review:0"}
+{"query":"What object recurs in Circuit 1?","expected":"12:review:0"}
+{"query":"What object recurs in Orbit 2?","expected":"13:review:0"}
+{"query":"What object recurs in Ledger 2?","expected":"14:review:0"}
+{"query":"What object recurs in Harvest 2?","expected":"15:review:0"}
+{"query":"What object recurs in Lantern 2?","expected":"16:review:0"}
+{"query":"What object recurs in Tempo 2?","expected":"17:review:0"}
+{"query":"What object recurs in Harbor 2?","expected":"18:review:0"}
+{"query":"What object recurs in Summit 2?","expected":"19:review:0"}
+{"query":"What object recurs in Verdict 2?","expected":"20:review:0"}
+{"query":"Summarize Pantry 2","expected":"21:summary:0"}
+{"query":"Summarize Reef 2","expected":"22:summary:0"}
+{"query":"Summarize Crown 2","expected":"23:summary:0"}
+{"query":"Summarize Circuit 2","expected":"24:summary:0"}
+{"query":"Summarize Orbit 3","expected":"25:summary:0"}
+{"query":"Summarize Ledger 3","expected":"26:summary:0"}
+{"query":"Summarize Harvest 3","expected":"27:summary:0"}
+{"query":"Summarize Lantern 3","expected":"28:summary:0"}
+{"query":"Summarize Tempo 3","expected":"29:summary:0"}
+{"query":"Summarize Harbor 3","expected":"30:summary:0"}
