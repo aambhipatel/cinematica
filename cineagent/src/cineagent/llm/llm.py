@@ -129,8 +129,10 @@ def generate(prompt, message, model, mock):
     if provider not in ("openai", "anthropic"):
         raise ValueError("Unknown LLM_PROVIDER")
     key = os.getenv(provider.upper() + "_API_KEY")
-    if os.getenv("LLM_MOCK", "1" if not key else "0") == "1":
+    if os.getenv("MOCK_LLM", "1" if not key else "0") == "1":
         return model.model_validate(mock())
+    if not key:
+        raise RuntimeError("Missing provider key. Set MOCK_LLM=1 for offline use.")
     schema = strict_schema(model)
     messages = [{"role": "user", "content": message}]
 

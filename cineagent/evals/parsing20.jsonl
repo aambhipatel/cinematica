@@ -1,0 +1,20 @@
+{"query":"French dramas after 2008","expected":{"language":"fr","genres":["drama"],"year_min":2009}}
+{"query":"top 4 comedy films","expected":{"type":"movie","sort":"rating","limit":4,"genres":["comedy"]}}
+{"query":"newest Korean shows","expected":{"type":"tv","sort":"year","language":"ko"}}
+{"query":"action movies before 1997","expected":{"genres":["action"],"type":"movie","year_max":1996}}
+{"query":"show me animated films under 100 minutes","expected":{"type":"movie","genres":["animation"],"runtime_max":99}}
+{"query":"films in 2004","expected":{"type":"movie","year_min":2004,"year_max":2004}}
+{"query":"TV series with a rating of 7.5","expected":{"type":"tv","min_rating":7.5}}
+{"query":"Oscar nominated thrillers","expected":{"genres":["thriller"],"award":"nominated"}}
+{"query":"documentaries from Japan","expected":{"genres":["documentary"],"country":"JP"}}
+{"query":"movies starring Keanu Reeves","expected":{"type":"movie","people":["Keanu Reeves"]}}
+{"query":"movies directed by Greta Gerwig","expected":{"director":"Greta Gerwig","type":"movie"}}
+{"query":"popular science fiction films","expected":{"sort":"popularity","type":"movie","genres":["science fiction"]}}
+{"query":"only after 2010","expected":{"year_min":2011}}
+{"query":"what about TV shows?","expected":{"type":"tv"}}
+{"query":"movies between 1978 and 1982","expected":{"type":"movie","year_min":1978,"year_max":1982}}
+{"query":"find 3 movies over 2 hours","expected":{"type":"movie","limit":3,"runtime_min":121}}
+{"query":"movies my friend loved","expected":{"answerable":false}}
+{"query":"films after 2020 before 2015","expected":{"answerable":false}}
+{"query":"what movies are streaming tonight?","expected":{"answerable":false}}
+{"query":"thrillers from the late eighties","expected":{"genres":["thriller"],"year_min":1987,"year_max":1989}}

@@ -12,7 +12,7 @@ def cases(name):
     ]
 
 
-def parsing():
+def parsing(dataset="parsing"):
     """Micro F1 counts whole field/value pairs. Lists must match as sets."""
     from cineagent.agents.parser import Parser
 
@@ -24,7 +24,7 @@ def parsing():
         }
 
     gold = pred = tp = exact = 0
-    rows = cases("parsing")
+    rows = cases(dataset)
     for row in rows:
         a = pairs(Parser().handle(row["query"], None).data)
         b = pairs(row["expected"])
@@ -36,4 +36,8 @@ def parsing():
 
 
 if __name__ == "__main__":
-    print(parsing())
+    import os
+
+    os.environ["MOCK_LLM"] = "1"
+    print("20 examples", parsing("parsing20"))
+    print("Extended set", parsing())

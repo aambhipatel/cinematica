@@ -71,7 +71,7 @@ def reject(reason):
 
 def offline(message):
     """Small transparent grammar for the keyless demo, independent of eval labels."""
-    s = message.lower().strip(" ?!")
+    s = re.sub(r"^(what|how) about ", "", message.lower().strip(" ?!"))
     if re.search(
         r"\b(my|friend|netflix|streaming|budget|box office|weather|tomorrow|disney\+|watched)\b",
         s,
@@ -96,6 +96,7 @@ def offline(message):
         f["type"] = "movie"
     genres = [g for g in GENRES if re.search(r"\b" + g + r"s?\b", s)]
     for pattern, genre in [
+        (r"animated", "animation"),
         (r"comedies", "comedy"),
         (r"documentaries", "documentary"),
         (r"sci-fi|science fiction", "science fiction"),
@@ -106,11 +107,24 @@ def offline(message):
             genres.append(genre)
     if genres:
         f["genres"] = sorted(genres)
-    if m := re.search(r"\b((?:19|20)?\d0)s\b", s):
-        year = int(m[1])
+    decades = {
+        "fifties": 1950,
+        "sixties": 1960,
+        "seventies": 1970,
+        "eighties": 1980,
+        "nineties": 1990,
+    }
+    s = re.sub(
+        r"\b(fifties|sixties|seventies|eighties|nineties)\b",
+        lambda match: str(decades[match[0]]) + "s",
+        s,
+    )
+    if m := re.search(r"\b(?:(early|mid|late)[ -])?((?:19|20)?\d0)s\b", s):
+        year = int(m[2])
         if year < 100:
             year += 1900 if year >= 30 else 2000
-        f.update(year_min=year, year_max=year + 9)
+        low, high = {None: (0, 9), "early": (0, 3), "mid": (4, 6), "late": (7, 9)}[m[1]]
+        f.update(year_min=year + low, year_max=year + high)
     elif m := re.search(r"(\d{4})\s*(?:-|to|through|and)\s*(\d{4})", s):
         f.update(year_min=int(m[1]), year_max=int(m[2]))
     else:
@@ -124,7 +138,7 @@ def offline(message):
             else:
                 f.update(year_min=int(y), year_max=int(y))
     if m := re.search(
-        r"(?:rated|rating|score)\s*(?:at least |>= ?|above )?(\d+(?:\.\d+)?)", s
+        r"(?:rated|rating|score)\s*(?:of |at least |>= ?|above )?(\d+(?:\.\d+)?)", s
     ):
         f["min_rating"] = float(m[1])
     for op, n, unit in re.findall(
@@ -184,9 +198,17 @@ class Parser(Agent):
     description = "Convert natural language into validated catalog constraints."
 
     def handle(self, message, session):
-        result = generate(PROMPT, message, Parse, lambda: offline(message))
+        try:
+            result = generate(PROMPT, message, Parse, lambda: offline(message))
+        except RuntimeError:
+            return AgentResult(
+                "I can't answer that right now. I couldn't validate the model response.",
+                {"answerable": False},
+            )
         if result.reason:
-            return AgentResult(result.reason, {"answerable": False})
+            return AgentResult(
+                "I can't answer that. " + result.reason, {"answerable": False}
+            )
         return AgentResult(
             result.filters.model_dump_json(exclude_none=True),
             {"answerable": True, **result.filters.active()},
