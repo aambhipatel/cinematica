@@ -1,0 +1,52 @@
+from pydantic import ValidationError
+
+from cineagent.db.query_builder import search
+from cineagent.db.store import connect
+
+from .base import Agent, AgentResult, standalone
+from .parser import Filters, Parser
+
+
+def listing(session, rows):
+    session.remember(rows)
+    lines = [
+        f"{i}. {r['title']} ({r['year']}) | {r['rating']}/10 | {r['director'] or 'director unknown'}"
+        for i, r in enumerate(session.results, 1)
+    ]
+    return AgentResult(
+        "\n".join(lines) or "No titles match those filters.",
+        {"results": session.results, "filters": session.filters.active()},
+    )
+
+
+class Search(Agent):
+    name = "search"
+    description = "Search titles or refine earlier results."
+
+    def __init__(self, db):
+        self.db = db
+
+    def handle(self, message, session):
+        if "that director" in message.lower():
+            ref = session.reference(message)
+            if not ref or not ref.get("director"):
+                return AgentResult("Which director do you mean?")
+            update = Filters(director=ref["director"])
+        else:
+            result = Parser().handle(message, session)
+            if not result.data.pop("answerable"):
+                return result
+            update = Filters(**result.data)
+        try:
+            filters = session.merge(update, message)
+        except ValidationError:
+            return AgentResult(
+                "These bounds conflict with the previous search. Please give a new range."
+            )
+        session.filters = filters
+        return listing(session, search(self.db, filters))
+
+
+if __name__ == "__main__":
+    with connect() as db:
+        standalone(Search(db))
