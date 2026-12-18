@@ -117,3 +117,13 @@ def test_timeout(client, monkeypatch):
     monkeypatch.setattr(http, "dispatch", lambda *args: time.sleep(0.15))
     response = post(client, "/chat", message="hello")
     assert response.status_code == 504 and response.json()["error"]["code"] == "TIMEOUT"
+
+
+def test_clear_and_stale_revision(client):
+    post(client, "/chat", message="top 3 films")
+    did = post(client, "/email/draft").json()["draft_id"]
+    post(client, "/email/edit", draft_id=did, revision=1, body="Changed")
+    assert post(client, "/email/approve", draft_id=did, revision=1).status_code == 409
+    assert post(client, "/session/clear").json()["cleared"]
+    assert post(client, "/email/approve", draft_id=did).status_code == 409
+    assert post(client, "/email/draft").status_code == 409

@@ -42,6 +42,7 @@ class Draft(SessionRequest):
 
 class DraftAction(SessionRequest):
     draft_id: str = Field(pattern=r"^[0-9a-f]{16}$")
+    revision: int | None = Field(None, ge=1)
 
 
 class Edit(DraftAction):
@@ -167,6 +168,12 @@ def mail_action(db, bot, owner, action, payload):
             did = mail.draft(owner, payload.body)
     else:
         did = payload.draft_id
+        # The per-session lock also covers this check against a stale browser tab.
+        if (
+            payload.revision is not None
+            and draft_state(db, owner, did)["revision"] != payload.revision
+        ):
+            raise PermissionError
         if action == "edit":
             mail.edit(owner, did, payload.body)
         elif action == "approve":
@@ -191,6 +198,10 @@ def dispatch(action, payload, deadline):
                 raise TimeoutError
             if action == "chat":
                 return chat_reply(db, bot, owner, payload)
+            if action == "clear":
+                db.execute("DELETE FROM sessions WHERE key=?", (owner,))
+                db.execute("DELETE FROM drafts WHERE owner=? AND sent=0", (owner,))
+                return {"cleared": True}
             try:
                 return mail_action(db, bot, owner, action, payload)
             except PermissionError:
@@ -201,6 +212,11 @@ def dispatch(action, payload, deadline):
                 return error(422, "INVALID_DRAFT", "Check the draft text.")
     finally:
         lock.release()
+
+
+@app.post("/session/clear")
+async def clear(payload: SessionRequest, request: Request):
+    return await asyncio.to_thread(dispatch, "clear", payload, request.state.deadline)
 
 
 @app.post("/chat")

@@ -1,0 +1,95 @@
+const express = require('express');
+const axios = require('axios');
+const rateLimit = require('express-rate-limit');
+const { randomUUID } = require('crypto');
+const { LRUCache } = require('lru-cache');
+
+const cookie = 'cineagent';
+const unavailable = 'Assistant is unavailable right now';
+const fail = (res, status, code, message) => res.status(status).json({ error: { code, message } });
+
+// Keep the upstream path and payload allowlists together. Nothing in a request selects a host.
+const endpoints = {
+    '/chat': ['message'],
+    '/email/draft': ['body'],
+    '/email/edit': ['draft_id', 'body', 'revision'],
+    '/email/approve': ['draft_id', 'revision'],
+    '/email/send': ['draft_id', 'revision'],
+    '/session/clear': []
+};
+
+function createAgentProxy({
+    logger,
+    max = Number(process.env.AGENT_RATE_LIMIT || 30),
+    timeout = Number(process.env.AGENT_TIMEOUT_MS || 15000),
+    client = axios.create({
+        baseURL: process.env.AGENT_URL || 'http://127.0.0.1:8001',
+        maxRedirects: 0, proxy: false, maxContentLength: 512 * 1024
+    })
+} = {}) {
+    const router = express.Router();
+    // Reject client-invented and previously cleared cookies, even if syntactically valid.
+    const sessions = new LRUCache({ max: 10000, ttl: 30 * 60 * 1000, updateAgeOnGet: true });
+    router.use(rateLimit({
+        windowMs: 60000, max, standardHeaders: 'draft-7', legacyHeaders: false,
+        handler: (req, res) => fail(res, 429, 'RATE_LIMITED', 'Too many messages. Try again shortly.')
+    }));
+    router.use((req, res, next) => {
+        res.set('Cache-Control', 'no-store');
+        const expected = process.env.AGENT_ORIGIN || req.protocol + '://' + req.get('host');
+        if (req.get('origin') !== expected) return fail(res, 403, 'ORIGIN_DENIED', 'Invalid request origin.');
+        if (!req.is('application/json')) return fail(res, 415, 'INVALID_TYPE', 'JSON required.');
+        next();
+    });
+    router.use(express.json({ limit: '10kb', inflate: false }));
+    router.use((err, req, res, next) => {
+        const status = err.status === 413 ? 413 : 400;
+        return fail(res, status, 'INVALID_BODY', 'Check the request format and size.');
+    });
+
+    for (const [path, fields] of Object.entries(endpoints)) {
+        router.post(path, async (req, res) => {
+            const started = Date.now();
+            const requestId = randomUUID();
+            res.on('finish', () => logger?.info({
+                requestId, route: path, status: res.statusCode, durationMs: Date.now() - started
+            }, 'Assistant request'));
+            if (path === '/chat' && /^\s*\/(?:approve|edit|send|draft)\b/i.test(req.body?.message)) {
+                return fail(res, 400, 'USE_DRAFT_CONTROLS', 'Use the email controls to manage drafts.');
+            }
+            const token = (req.get('cookie') || '').split(/;\s*/).find(part => part.startsWith(cookie + '='))?.slice(cookie.length + 1);
+            let id = token && sessions.get(token);
+            const options = { path: '/api/agent', httpOnly: true, sameSite: 'strict', secure: req.secure || req.get('origin').startsWith('https:') };
+            const clear = path === '/session/clear';
+            if (clear) {
+                res.clearCookie(cookie, options);
+                if (!id) return res.json({ cleared: true });
+                sessions.delete(token);
+            } else if (!id) {
+                id = randomUUID();
+                sessions.set(id, id);
+                res.cookie(cookie, id, options);
+            }
+            const payload = { session_id: id };
+            for (const key of fields) {
+                if (Object.hasOwn(req.body || {}, key)) payload[key] = req.body[key];
+            }
+            try {
+                const { data } = await client.post(path, payload, {
+                    timeout, signal: AbortSignal.timeout(timeout)
+                });
+                return res.json(data);
+            } catch (err) {
+                const status = err.response?.status;
+                if ([400, 409, 422, 429].includes(status) && err.response.data?.error?.code) {
+                    return res.status(status).json({ error: err.response.data.error });
+                }
+                const timedOut = ['ECONNABORTED', 'ETIMEDOUT', 'ERR_CANCELED'].includes(err.code) || status === 504;
+                return fail(res, timedOut ? 504 : 503, timedOut ? 'AGENT_TIMEOUT' : 'AGENT_UNAVAILABLE', unavailable);
+            }
+        });
+    }
+    return router;
+}
+
+module.exports = { createAgentProxy };

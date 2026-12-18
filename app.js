@@ -14,6 +14,7 @@ const { createResultsSearch, validateSearch, exactId, detailKey, safeResultsURL 
 
 // --- Production Structured Logger ---
 const logger = pino({
+    redact: ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]'],
     level: process.env.LOG_LEVEL || (process.env.NODE_ENV === 'test' ? 'silent' : 'info'),
     timestamp: pino.stdTimeFunctions.isoTime,
     formatters: {
@@ -130,7 +131,7 @@ app.use(pinoHttp({
     logger,
     genReqId: (req) => req.headers['x-request-id'] || randomUUID(),
     autoLogging: {
-        ignore: (req) => req.url === '/healthz' || req.url === '/readyz'
+        ignore: (req) => req.url === '/healthz' || req.url === '/readyz' || req.url.startsWith('/api/agent/')
     }
 }));
 
@@ -185,6 +186,8 @@ const logLimiter = rateLimit({
     standardHeaders: 'draft-7',
     legacyHeaders: false
 });
+
+app.use('/api/agent', require('./agent-proxy').createAgentProxy({ logger }));
 
 // Request body parser with strict size limit
 app.use(express.json({ limit: '10kb' }));
