@@ -155,7 +155,7 @@ def offline(message):
             if re.search(r"\b" + word + r"\b", s):
                 f[key] = code
     if m := re.search(
-        r"\b(directed by|starring|featuring|with|by) ([a-z.'-]+(?: [a-z.'-]+){0,2})(?= (?:after|before|from|in|under|rated)|$)",
+        r"\b(directed by|starring|featuring|with|by) (?!most votes\b)([a-z.'-]+(?: [a-z.'-]+){0,2})(?= (?:after|before|from|in|under|rated)|$)",
         s,
     ):
         name = m[2].title()

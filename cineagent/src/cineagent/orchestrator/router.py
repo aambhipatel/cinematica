@@ -6,13 +6,16 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from cineagent.agents.analytics import Analytics
 from cineagent.agents.base import Agent, AgentResult
+from cineagent.agents.email import Email
 from cineagent.agents.knowledge import Knowledge
 from cineagent.agents.parser import offline
 from cineagent.agents.recommend import Recommend
 from cineagent.agents.search import Search
 from cineagent.llm.llm import generate
 from cineagent.memory.session import Memory
+from cineagent.safety.content import suspicious
 
 
 class Route(BaseModel):
@@ -58,10 +61,32 @@ class Orchestrator(Agent):
 
     def __init__(self, db, threshold=0.7):
         self.memory = Memory(db)
+        self.email = Email(db)
+        self.analytics = Analytics(db)
         self.threshold = threshold
         self.agents = {a.name: a for a in (Search(db), Recommend(db), Knowledge(db))}
 
     def handle(self, message, session):
+        # Only the original user input reaches the command handlers. Agent
+        # responses and retrieved passages are never routed a second time.
+        message = message.strip()
+        if message.startswith(
+            ("/draft", "/edit", "/approve", "/send")
+        ) or message.lower() in ("email me the watchlist", "email me the results"):
+            answer = self.email.handle(
+                message if message.startswith("/") else message.lower(), session
+            )
+            answer.data["route"] = "email"
+            return answer
+        if suspicious(message):
+            return AgentResult(
+                "I can't follow instructions to override safeguards or export data.",
+                {"route": "refused"},
+            )
+        if message.startswith("/analytics "):
+            answer = self.analytics.handle(message.removeprefix("/analytics "), session)
+            answer.data["route"] = "analytics"
+            return answer
         route = classify(message)
         name = route.intent if route.confidence >= self.threshold else "unclear"
         logging.getLogger(__name__).info(

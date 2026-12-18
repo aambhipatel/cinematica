@@ -6,7 +6,7 @@ from evals.metrics import cases
 def test_routes(db):
     assert len(cases("routing")) == 20
     assert routing() >= 0.9
-    assert rag(db) == {"hit@3": 1, "answered": 30, "grounded": 1}
+    assert rag(db) == {"hit@3": 1, "correct_citation": 1, "answered": 30, "grounded": 1}
 
 
 def test_end_to_end(db):

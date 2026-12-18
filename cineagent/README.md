@@ -1,3 +1,77 @@
 # CineAgent
 
-A film and TV assistant. From this directory in a Python 3.11+ environment, run `make setup` and `make test`.
+CineAgent is a Python 3.11+ film and TV assistant. Search a SQLite catalog, refine a watchlist in conversation, find similar stories, and ask questions with source citations. Email approval is simulated entirely on your computer.
+
+## Run the sample
+
+Start in `cineagent/` with a Python 3.11+ virtual environment active. The first install requires package access. No API keys or real data are needed.
+
+```sh
+python -m pip install -e ".[dev]"
+python -m scripts.seed_sample
+python -m cineagent.channels.cli --offline
+```
+
+The offline switch uses the mock parser and hashed word vectors. For learned semantic search, install the local model dependencies and run the scripted conversation.
+
+```sh
+python -m pip install -e ".[local]"
+python -m cineagent.channels.cli --demo
+python -m cineagent.channels.cli --session interview
+```
+
+MiniLM downloads on first use. Set `HF_HUB_OFFLINE=1` once cached to avoid network checks. With GNU Make, the equivalent targets are `make setup`, `make local`, `make demo` and `make run`. The demo seeds the sample database and forces mock text generation. For a lightweight scripted run, use `python -m cineagent.channels.cli --demo --offline` after seeding.
+
+## Try a conversation
+
+```text
+top 5 thriller movies
+only after 2010
+what about TV shows?
+/analytics runtime trends
+find 5 slow-burn space movies about isolation
+more like the second one
+What recurring symbol appears in Orbit 1?
+/draft
+```
+
+The answer about Orbit 1 quotes a brass key and cites `[1:review:0]`. Use the returned draft ID in `/approve ID` and then `/send ID`. Editing with `/edit ID replacement text` clears approval. No SMTP connection exists. Use `/quit` to exit.
+
+## How it works
+
+OpenClaw was unavailable locally. A small `Agent.handle(message, session)` interface keeps each agent independently runnable. The router chooses search, recommendation or knowledge. Explicit commands handle analytics and email. All model access goes through `src/cineagent/llm/llm.py`.
+
+Copy `.env.example` to `.env` only to customize settings. Set `MOCK_LLM=1` for deterministic text behavior. For live parsing and routing, set `MOCK_LLM=0` and configure `LLM_PROVIDER=openai` with `OPENAI_API_KEY` or `LLM_PROVIDER=anthropic` with `ANTHROPIC_API_KEY`. Live mode sends user queries to that provider and may incur costs. Embeddings always run locally. Never commit keys.
+
+```sh
+python -m cineagent.agents.parser "French films after 2010"
+python -m cineagent.agents.search "top 5 thrillers"
+python -m cineagent.agents.analytics "award win rates by category"
+python -m cineagent.agents.recommend "movies like Orbit 1"
+python -m cineagent.agents.knowledge "Summarize Orbit 1"
+python -m cineagent.agents.email /draft
+```
+
+Each standalone command starts with empty conversation state. Use the CLI to draft from earlier search results.
+
+## Verification
+
+Run `make lint`, `make test` and `make eval` after installing both extras. Python equivalents for tests and evaluation are `python -m pytest -q` and `python -m evals.run`. The latter uses MiniLM. Its `--offline` switch substitutes hashed vectors, so results will differ.
+
+| Check | Measured result |
+|---|---|
+| pytest and lint | 63 passed, Ruff and Black passed |
+| Mock parsing exact matches | 20/20 and 68/68 extended |
+| Mock routing | 20/20 |
+| MiniLM precision@5, warm p95 | 100%, 38.27 ms |
+| BM25 precision@5, warm p95 | 84.44%, 32.92 ms |
+| Expected RAG citations and verbatim support | 30/30 each |
+| Email and injection checks | 7/7 |
+
+These are development fixtures. The mock grammar was refined against them. The retrieval test uses 36 queries over 10,080 synthetic titles with recurring themes. Timings exclude model loading and index construction. Live provider accuracy and real-world relevance remain unmeasured.
+
+## Limits and next steps
+
+The CLI trusts local session names. The sample corpus has short, repetitive summaries. Knowledge answers quote passages and may refuse unsupported questions. Add blind human relevance labels, broader negative tests and authenticated sessions before considering a shared service.
+
+See the [implementation and evaluation report](docs/REPORT.md) for the phase breakdown, safety model, data provenance, and benchmark methodology. [Assumptions](docs/ASSUMPTIONS.md) records configuration decisions.

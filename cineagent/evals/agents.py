@@ -16,7 +16,7 @@ def routing():
 
 def rag(db):
     rows = cases("rag")
-    hits = answered = grounded = 0
+    hits = answered = grounded = correct = 0
     agent = Knowledge(db)
     for row in rows:
         answer = agent.handle(row["query"], Session("eval"))
@@ -25,12 +25,14 @@ def rag(db):
         if "citation" in result:
             answered += 1
             cid = result["citation"]
+            correct += cid == row["expected"]
             grounded += (
                 result["quote"] in result["retrieved"][cid]
                 and answer.text == result["quote"] + " [" + cid + "]"
             )
     return {
         "hit@3": hits / len(rows),
+        "correct_citation": correct / len(rows),
         "answered": answered,
         "grounded": grounded / max(answered, 1),
     }

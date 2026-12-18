@@ -6,6 +6,12 @@ from evals.metrics import cases, parsing
 
 
 def test_labeled():
+    from cineagent.db.filters import Filters
+
+    for row in cases("parsing") + cases("parsing20"):
+        expected = row["expected"]
+        if expected.get("answerable", True):
+            Filters.model_validate(expected)
     assert len(cases("parsing")) >= 60
     assert parsing()["field_F1"] >= 0.85
 

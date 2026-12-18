@@ -7,6 +7,7 @@ import numpy as np
 from cineagent.db.filters import Filters
 from cineagent.db.query_builder import batches
 from cineagent.llm import llm
+from cineagent.safety.content import suspicious
 
 MODELS = {
     "mock": "hash-v1",
@@ -65,7 +66,7 @@ def catalog(db, filters=None):
         row
         for batch in batches(db, filters or Filters())
         for row in batch
-        if row["overview"]
+        if row["overview"] and not suspicious(row["overview"])
     ]
 
 

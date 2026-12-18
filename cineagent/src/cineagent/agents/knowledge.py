@@ -4,6 +4,7 @@ import re
 
 from cineagent.db.store import connect, query
 from cineagent.retrieval.index import Index
+from cineagent.safety.content import suspicious
 
 from .base import Agent, AgentResult, standalone
 
@@ -63,6 +64,7 @@ def passages(db, tid):
     return [
         {"id": f"{tid}:{row['source']}:{i}", "text": chunk}
         for row in rows
+        if not suspicious(row["text"]) and not suspicious(row["source"])
         for i, chunk in enumerate(chunks(row["text"]))
     ]
 

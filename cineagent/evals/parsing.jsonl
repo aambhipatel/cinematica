@@ -41,7 +41,7 @@
 {"query":"family movies between 2005 and 2012","expected":{"genres":["family"],"type":"movie","year_min":2005,"year_max":2012}}
 {"query":"films 1950-1960","expected":{"type":"movie","year_min":1950,"year_max":1960}}
 {"query":"fantasy 2001 to 2003","expected":{"genres":["fantasy"],"year_min":2001,"year_max":2003}}
-{"query":"films with most votes","expected":{"type":"movie","sort":"vote count"}}
+{"query":"films with most votes","expected":{"type":"movie","sort":"vote_count"}}
 {"query":"latest 2020s releases","expected":{"sort":"year","year_min":2020,"year_max":2029}}
 {"query":"highest rated animation","expected":{"sort":"rating","genres":["animation"]}}
 {"query":"first 12 horror movies","expected":{"limit":12,"genres":["horror"],"type":"movie"}}

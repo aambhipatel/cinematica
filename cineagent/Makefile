@@ -12,7 +12,7 @@ lint:
 seed:
 	$(PYTHON) -m scripts.seed_sample
 run:
-	$(PYTHON) -m uvicorn cineagent.channels.api:app
+	$(PYTHON) -m cineagent.channels.cli
 demo: seed
 	$(PYTHON) -m cineagent.channels.cli --demo
 eval:
