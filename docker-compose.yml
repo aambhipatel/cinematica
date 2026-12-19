@@ -11,9 +11,11 @@ services:
       NODE_ENV: production
       PORT: 3000
       AGENT_URL: http://agent:8001
-      AGENT_TIMEOUT_MS: ${AGENT_TIMEOUT_MS:-15000}
+      AGENT_TOKEN: ${AGENT_TOKEN:-}
+      AGENT_PROXY_TIMEOUT_MS: ${AGENT_PROXY_TIMEOUT_MS:-35000}
+      AGENT_TIMEOUT_MS: ${AGENT_TIMEOUT_MS:-35000}
       AGENT_RATE_LIMIT: ${AGENT_RATE_LIMIT:-30}
-      AGENT_ORIGIN: ${AGENT_ORIGIN:-http://localhost:3000}
+      AGENT_ORIGIN: ${AGENT_ORIGIN:-}
     depends_on:
       agent:
         condition: service_started
@@ -27,18 +29,26 @@ services:
       context: ./cineagent
     # No published ports: reachable only by the Node app on agent-internal.
     environment:
-      CINE_DB: ${CINE_DB:-/app/data/real.db}
+      CINE_DB: ${CINE_DB:-}
       MOCK_LLM: ${MOCK_LLM:-1}
       EMBEDDINGS: ${EMBEDDINGS:-mock}
       LLM_PROVIDER: ${LLM_PROVIDER:-openai}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      AGENT_TIMEOUT_SECONDS: ${AGENT_TIMEOUT_SECONDS:-20}
+      FASTAPI_HANDLER_TIMEOUT_S: ${FASTAPI_HANDLER_TIMEOUT_S:-30}
+      LLM_CLIENT_TIMEOUT_S: ${LLM_CLIENT_TIMEOUT_S:-25}
+      LLM_RETRY_BUDGET_S: ${LLM_RETRY_BUDGET_S:-20}
+      AGENT_PROXY_TIMEOUT_MS: ${AGENT_PROXY_TIMEOUT_MS:-35000}
+      AGENT_TOKEN: ${AGENT_TOKEN:-}
     volumes:
       - ./cineagent/data:/app/data
+      - sample-data:/app/fallback
     networks:
       - agent-internal
     restart: unless-stopped
+
+volumes:
+  sample-data:
 
 networks:
   agent-internal:

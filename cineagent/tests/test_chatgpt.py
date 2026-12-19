@@ -30,10 +30,13 @@ def plan(monkeypatch):
 
 
 def test_responses_only(monkeypatch, plan):
+    monkeypatch.setenv("LLM_RETRY_BUDGET_S", "5")
+
     @contextmanager
     def stream(method, url, headers, json, timeout):
         assert method == "POST" and url == "https://api.openai.com/v1/responses"
         assert headers == {"Authorization": "Bearer fake"}
+        assert 0 < timeout.read <= 5 and 0 < timeout.connect <= 5
         assert json["stream"] and not json["store"] and json["model"] == plan.model
         assert json["text"]["format"]["strict"] and isinstance(json["input"], list)
         yield httpx.Response(

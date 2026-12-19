@@ -1,0 +1,21 @@
+const path = require('path');
+const { randomBytes } = require('crypto');
+const dotenv = require('dotenv');
+
+// Share only bridge settings. Each child loads its own application credentials.
+module.exports = function agentConfig(root, env = process.env) {
+    const read = dir => dotenv.config({
+        path: path.join(root, dir, '.env'), processEnv: {}, quiet: true
+    }).parsed || {};
+    const web = read('.');
+    const agentUrl = new URL(env.AGENT_URL || web.AGENT_URL || 'http://127.0.0.1:8001');
+    const local = ['127.0.0.1', 'localhost', '[::1]'].includes(agentUrl.hostname);
+    const shared = { AGENT_URL: agentUrl.href };
+    const token = env.AGENT_TOKEN || web.AGENT_TOKEN;
+    if (local) {
+        shared.AGENT_TOKEN = token || read('cineagent').AGENT_TOKEN || randomBytes(32).toString('hex');
+    } else if (token) {
+        shared.AGENT_TOKEN = token;
+    }
+    return { agentUrl, shared, local };
+};

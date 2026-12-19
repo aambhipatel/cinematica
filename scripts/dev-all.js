@@ -9,10 +9,9 @@ const venvPython = process.platform === 'win32'
     : path.join(agentDir, '.venv', 'bin', 'python');
 const python = fs.existsSync(venvPython) ? venvPython : (process.platform === 'win32' ? 'python' : 'python3');
 
-const agentUrl = new URL(process.env.AGENT_URL || 'http://127.0.0.1:8001');
-const agentHost = agentUrl.hostname;
-const agentPort = agentUrl.port || '8001';
-const isLoopback = ['127.0.0.1', 'localhost', '::1'].includes(agentHost);
+const { agentUrl, shared, local } = require('./agent-config')(root);
+const agentHost = agentUrl.hostname === '[::1]' ? '::1' : agentUrl.hostname;
+const agentPort = agentUrl.port || '80';
 
 function prefix(stream, label, target) {
     let buffer = '';
@@ -31,7 +30,7 @@ const children = [];
 let stopping = false;
 
 function start(label, cmd, args, cwd) {
-    const child = spawn(cmd, args, { cwd, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(cmd, args, { cwd, env: { ...process.env, ...shared }, stdio: ['ignore', 'pipe', 'pipe'] });
     children.push(child);
     prefix(child.stdout, label, process.stdout);
     prefix(child.stderr, label, process.stderr);
@@ -70,7 +69,7 @@ web.on('exit', code => {
     if (!stopping) shutdown(code ?? 1);
 });
 
-if (isLoopback) {
+if (local) {
     const agent = start(
         'agent',
         python,

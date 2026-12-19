@@ -325,6 +325,38 @@ Emmy dataset candidates were investigated, including [TidyTuesday's Emmy collect
 - **Authored Multi-Stage Containerfile:** Produced an unprivileged, multi-stage production `Dockerfile` (Node.js 20 Alpine) with automated healthcheck directives and `.dockerignore`.
 - **Pruned Dependencies & Standardized Scripts:** Purged unused `cheerio` package and standardized `npm start` and `npm run dev` lifecycle commands.
 
+## CineAgent assistant
+
+### Run Node and CineAgent together
+
+```bash
+npm run dev:all
+```
+
+`npm run dev:all` starts Node and FastAPI on loopback using `cineagent/.venv` when present. The launcher reads `AGENT_URL` from the shell or root `.env`. For local launches it shares one token, preferring the shell, root `.env`, then `cineagent/.env`, and generates a temporary token if none is set. A remote URL skips the local Python process. The web app remains usable during an assistant outage.
+
+### Run with Docker Compose
+
+```bash
+docker compose up --build
+```
+
+`docker-compose.yml` publishes only port `3000` for the Node app. The Python `agent` service attaches solely to an isolated `internal: true` network (`agent-internal`) with no published host ports, so only the Node container can reach it.
+
+Compose prefers `cineagent/data/real.db`, then `cineagent/data/sample.db`. With neither present it seeds 2,000 fictional titles once in the `sample-data` volume. An explicit `CINE_DB` disables fallback. The agent health check uses `/readyz` and requires a readable, nonempty catalog.
+
+### Assistant environment variables
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `AGENT_URL` | `http://127.0.0.1:8001` | Upstream FastAPI base URL used by `agent-proxy.js`. |
+| `AGENT_PROXY_TIMEOUT_MS` | `35000` | Node request timeout in ms. `AGENT_TIMEOUT_MS` is the legacy fallback. |
+| `AGENT_TOKEN` | Optional | Shared service credential. Set the same value for separate launches. |
+| `AGENT_RATE_LIMIT` | `30` | Per-IP requests per minute on `/api/agent/*`. |
+| `AGENT_ORIGIN` | Request origin | Optional explicit allowed `Origin` for proxy CSRF checks. |
+| `FASTAPI_HANDLER_TIMEOUT_S` | `30` | Python request timeout. `AGENT_TIMEOUT_SECONDS` is the legacy fallback. |
+| `LLM_RETRY_BUDGET_S` | `20` | Shared seconds for attempts and backoff, capped by the request deadline. |
+
 ## License
 
 This project is distributed under the [ISC License](https://opensource.org/licenses/ISC).

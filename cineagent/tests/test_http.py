@@ -127,3 +127,64 @@ def test_clear_and_stale_revision(client):
     assert post(client, "/session/clear").json()["cleared"]
     assert post(client, "/email/approve", draft_id=did).status_code == 409
     assert post(client, "/email/draft").status_code == 409
+
+
+def test_agent_token_auth(client, monkeypatch):
+    monkeypatch.setenv("AGENT_TOKEN", "secret-hop-token")
+    assert client.get("/healthz").status_code == 200
+    assert client.get("/readyz").status_code == 200
+    missing = post(client, "/email/draft", body="hi")
+    assert (
+        missing.status_code == 401 and missing.json()["error"]["code"] == "UNAUTHORIZED"
+    )
+    wrong = client.post(
+        "/email/draft",
+        json={"session_id": "alice", "body": "hi"},
+        headers={"X-Agent-Token": "wrong"},
+    )
+    assert wrong.status_code == 401 and wrong.json()["error"]["code"] == "UNAUTHORIZED"
+    ok = client.post(
+        "/email/draft",
+        json={"session_id": "alice", "body": "hi"},
+        headers={"X-Agent-Token": "secret-hop-token"},
+    )
+    assert ok.status_code == 200
+
+
+def test_llm_deadline_releases_lock_and_no_4xx_retry(client, monkeypatch):
+    import httpx
+
+    from cineagent.llm import llm
+
+    calls = 0
+
+    def bad_request(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        req = httpx.Request("POST", "https://api.openai.com/v1/chat/completions")
+        resp = httpx.Response(400, request=req)
+        raise httpx.HTTPStatusError("Bad request", request=req, response=resp)
+
+    with pytest.raises(httpx.HTTPStatusError):
+        llm.retry(bad_request)
+    assert calls == 1
+
+    monkeypatch.setattr(http, "TIMEOUT", 0.08)
+
+    def slow_llm(*args, **kwargs):
+        deadline = llm.active_deadline.get()
+        while deadline is None or time.monotonic() < deadline:
+            time.sleep(0.01)
+        raise TimeoutError("deadline exceeded")
+
+    monkeypatch.setenv("MOCK_LLM", "0")
+    monkeypatch.setenv("OPENAI_API_KEY", "fake")
+    monkeypatch.setattr(llm, "request", slow_llm)
+    monkeypatch.setattr(llm.time, "sleep", lambda _: None)
+    r1 = post(client, "/chat", message="hello")
+    assert r1.status_code == 504 and r1.json()["error"]["code"] == "TIMEOUT"
+    # Second request for the same session must acquire the released stripe lock cleanly.
+    monkeypatch.setenv("MOCK_LLM", "1")
+    monkeypatch.setattr(http, "TIMEOUT", 5.0)
+    r2 = post(client, "/chat", message="top 2 movies")
+    assert r2.status_code == 200

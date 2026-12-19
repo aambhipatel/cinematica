@@ -21,9 +21,12 @@ const endpoints = {
 function createAgentProxy({
     logger,
     max = Number(process.env.AGENT_RATE_LIMIT || 30),
-    timeout = Number(process.env.AGENT_TIMEOUT_MS || 15000),
+    timeout = Number(process.env.AGENT_PROXY_TIMEOUT_MS || process.env.AGENT_TIMEOUT_MS || 35000),
     client = axios.create({
         baseURL: process.env.AGENT_URL || 'http://127.0.0.1:8001',
+        // Authenticates the Express -> FastAPI hop only; the browser never sees this token
+        // and continues to authenticate via its HttpOnly session cookie.
+        headers: process.env.AGENT_TOKEN ? { 'X-Agent-Token': process.env.AGENT_TOKEN } : {},
         maxRedirects: 0, proxy: false, maxContentLength: 512 * 1024
     })
 } = {}) {
@@ -61,11 +64,11 @@ function createAgentProxy({
             let id = token && sessions.get(token);
             const options = { path: '/api/agent', httpOnly: true, sameSite: 'strict', secure: req.secure || req.get('origin').startsWith('https:') };
             const clear = path === '/session/clear';
-            if (clear) {
+            if (clear && !id) {
                 res.clearCookie(cookie, options);
-                if (!id) return res.json({ cleared: true });
-                sessions.delete(token);
-            } else if (!id) {
+                return res.json({ cleared: true });
+            }
+            if (!id) {
                 id = randomUUID();
                 sessions.set(id, id);
                 res.cookie(cookie, id, options);
@@ -78,6 +81,12 @@ function createAgentProxy({
                 const { data } = await client.post(path, payload, {
                     timeout, signal: AbortSignal.timeout(timeout)
                 });
+                // Keep the session reachable for a retry until Python confirms deletion.
+                if (clear) {
+                    if (data?.cleared !== true) return fail(res, 503, 'AGENT_UNAVAILABLE', unavailable);
+                    sessions.delete(token);
+                    res.clearCookie(cookie, options);
+                }
                 return res.json(data);
             } catch (err) {
                 const status = err.response?.status;

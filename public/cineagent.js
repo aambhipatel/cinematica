@@ -239,15 +239,15 @@
     get('create').addEventListener('click', () => mail('draft'));
     get('clear').addEventListener('click', () => {
         if (busy) return;
-        state = { turns: [], draft: null };
-        editing = false;
-        input.value = '';
-        input.style.height = '';
-        messages.replaceChildren();
-        renderDraft();
-        get('empty').hidden = false;
-        save();
-        request('session/clear', {}, () => {});
+        request('session/clear', {}, () => {
+            state = { turns: [], draft: null };
+            editing = false;
+            input.value = '';
+            input.style.height = '';
+            messages.replaceChildren();
+            renderDraft();
+            get('empty').hidden = false;
+        });
     });
     state.turns.forEach(renderTurn);
     get('empty').hidden = !!state.turns.length;

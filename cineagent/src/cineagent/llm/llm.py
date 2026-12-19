@@ -18,6 +18,10 @@ from cineagent.orchestrator.trace import step
 from .signin import RESOURCE, PlanError
 
 active_plan = ContextVar("active_plan", default=None)
+active_deadline = ContextVar("active_deadline", default=None)
+RETRYABLE_STATUSES = {408, 429, 500, 502, 503, 504}
+LLM_CLIENT_TIMEOUT_S = float(os.getenv("LLM_CLIENT_TIMEOUT_S", "25"))
+LLM_RETRY_BUDGET_S = float(os.getenv("LLM_RETRY_BUDGET_S", "20"))
 _model_lock = Lock()
 _model = None
 _pool = ContextVar("chatgpt_http", default=None)
@@ -86,6 +90,8 @@ def read_events(lines, request_id):
     """A partial response is never a valid routing or filter decision."""
     parts = []
     for line in lines:
+        # HTTPX read timeouts apply to individual reads, even on long streams.
+        remaining_timeout(90)
         if not line.startswith("data:"):
             continue
         data = line[5:].strip()
@@ -131,12 +137,14 @@ def plan_request(plan, prompt, message, schema):
     if plan.model in getattr(plan, "quick_models", ()):
         body["reasoning"] = {"effort": "low"}
     step("ChatGPT / " + schema["title"] + " request")
+    headers = plan.headers()
+    timeout = remaining_timeout(90)
     with (_pool.get() or httpx).stream(
         "POST",
         RESOURCE + "/responses",
-        headers=plan.headers(),
+        headers=headers,
         json=body,
-        timeout=httpx.Timeout(90, connect=12),
+        timeout=httpx.Timeout(timeout, connect=min(timeout, 12)),
     ) as response:
         rid = response.headers.get("x-request-id")
         if response.status_code >= 500:
@@ -243,20 +251,65 @@ def embed(texts, provider=None):
     return values / np.maximum(np.linalg.norm(values, axis=1, keepdims=True), 1e-9)
 
 
-def request(url, headers, body):
-    response = httpx.post(url, headers=headers, json=body, timeout=12)
+def remaining_timeout(limit):
+    """Recompute just before each HTTP call, including provider fallbacks."""
+    deadline = active_deadline.get()
+    if deadline is None:
+        return limit
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError("LLM deadline exceeded")
+    return min(limit, remaining)
+
+
+def request(url, headers, body, timeout=None):
+    if timeout is None:
+        timeout = float(os.getenv("LLM_CLIENT_TIMEOUT_S", str(LLM_CLIENT_TIMEOUT_S)))
+    response = httpx.post(
+        url, headers=headers, json=body, timeout=remaining_timeout(timeout)
+    )
     response.raise_for_status()
     return response.json()
 
 
 def retry(call):
+    start = time.monotonic()
+    budget_deadline = start + float(
+        os.getenv("LLM_RETRY_BUDGET_S", str(LLM_RETRY_BUDGET_S))
+    )
+    outer_deadline = active_deadline.get()
+    deadline = (
+        min(budget_deadline, outer_deadline)
+        if outer_deadline is not None
+        else budget_deadline
+    )
+    token = active_deadline.set(deadline)
+    try:
+        return _attempts(call, deadline)
+    finally:
+        active_deadline.reset(token)
+
+
+def _attempts(call, deadline):
     for attempt in range(3):
+        if time.monotonic() >= deadline:
+            raise TimeoutError("LLM retry budget exceeded")
         try:
-            return call()
+            result = call()
+            if time.monotonic() >= deadline:
+                raise TimeoutError("LLM retry budget exceeded")
+            return result
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code if exc.response is not None else None
+            if status is not None and status not in RETRYABLE_STATUSES:
+                raise
+        except TimeoutError:
+            raise
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
-            if attempt == 2:
-                raise RuntimeError("Model response unavailable or invalid") from None
-            time.sleep(0.25 * 2**attempt)
+            pass
+        if attempt == 2:
+            raise RuntimeError("Model response unavailable or invalid") from None
+        time.sleep(min(0.25 * 2**attempt, max(0.0, deadline - time.monotonic())))
 
 
 def strict_schema(model):

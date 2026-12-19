@@ -4,8 +4,10 @@ import asyncio
 import json
 import logging
 import os
+import secrets
 import sqlite3
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 from threading import Lock
 from uuid import uuid4
@@ -18,11 +20,46 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.exceptions import HTTPException
 
 from cineagent.db.store import connect
+from cineagent.llm import llm
 from cineagent.orchestrator.router import Orchestrator
 
-app = FastAPI(title="CineAgent", docs_url=None, redoc_url=None, openapi_url=None)
 log = logging.getLogger("uvicorn.error.cineagent")
-TIMEOUT = float(os.getenv("AGENT_TIMEOUT_SECONDS", "20"))
+TIMEOUT = float(
+    os.getenv("FASTAPI_HANDLER_TIMEOUT_S", os.getenv("AGENT_TIMEOUT_SECONDS", "30"))
+)
+LLM_RETRY_BUDGET = float(os.getenv("LLM_RETRY_BUDGET_S", "20"))
+PROXY_TIMEOUT_S = float(os.getenv("AGENT_PROXY_TIMEOUT_MS", "35000")) / 1000.0
+
+
+def check_timeout_ordering():
+    if not (LLM_RETRY_BUDGET < TIMEOUT < PROXY_TIMEOUT_S):
+        log.warning(
+            json.dumps(
+                {
+                    "event": "timeout_ordering_warning",
+                    "llm_retry_budget_s": LLM_RETRY_BUDGET,
+                    "fastapi_handler_timeout_s": TIMEOUT,
+                    "agent_proxy_timeout_s": PROXY_TIMEOUT_S,
+                }
+            )
+        )
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    check_timeout_ordering()
+    # Requests drain via Uvicorn's --timeout-graceful-shutdown; SQLite connections
+    # open and close per request under WAL mode.
+    yield
+
+
+app = FastAPI(
+    title="CineAgent",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+    lifespan=lifespan,
+)
 # Keep a bounded set of locks so concurrent turns can't overwrite the same history.
 locks = [Lock() for _ in range(64)]
 
@@ -66,11 +103,27 @@ async def http_error(request, exc):
     return error(exc.status_code, "HTTP_ERROR", "Request not supported.")
 
 
+@app.exception_handler(TimeoutError)
+async def timeout_error(request, exc):
+    return error(504, "TIMEOUT", "Assistant request timed out.")
+
+
 @app.middleware("http")
 async def boundary(request: Request, call_next):
     started = time.monotonic()
     request_id = uuid4().hex
     request.state.deadline = started + TIMEOUT
+    # Authenticates the Express -> FastAPI hop only; the browser never sees this token.
+    agent_token = os.getenv("AGENT_TOKEN", "")
+    if agent_token and request.url.path not in {"/healthz", "/readyz"}:
+        supplied = request.headers.get("x-agent-token", "")
+        if not secrets.compare_digest(supplied, agent_token):
+            response = error(401, "UNAUTHORIZED", "Unauthorized.")
+            response.headers["X-Request-ID"] = request_id
+            response.headers["Cache-Control"] = "no-store"
+            elapsed = round((time.monotonic() - started) * 1000, 1)
+            log.info(json.dumps({"request_id": request_id, "duration_ms": elapsed}))
+            return response
     try:
         async with asyncio.timeout(TIMEOUT):
             response = await call_next(request)
@@ -102,7 +155,8 @@ async def health():
 
 def check_database():
     with connect(catalog_path()) as db:
-        db.execute("SELECT id FROM titles LIMIT 1").fetchone()
+        if db.execute("SELECT id FROM titles LIMIT 1").fetchone() is None:
+            raise sqlite3.OperationalError("Empty catalog")
     return {"status": "ready"}
 
 
@@ -191,6 +245,7 @@ def dispatch(action, payload, deadline):
     lock = locks[hash(owner) % len(locks)]
     if not lock.acquire(timeout=max(0, deadline - time.monotonic())):
         raise TimeoutError
+    token = llm.active_deadline.set(deadline)
     try:
         with connect(catalog_path()) as db:
             bot = Orchestrator(db)
@@ -211,6 +266,7 @@ def dispatch(action, payload, deadline):
             except ValueError:
                 return error(422, "INVALID_DRAFT", "Check the draft text.")
     finally:
+        llm.active_deadline.reset(token)
         lock.release()
 
 

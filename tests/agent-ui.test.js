@@ -83,6 +83,21 @@ test('restores session state, clears server state and returns focus on Escape', 
     expect(window.document.activeElement).toBe(get('open'));
 });
 
+test('a failed clear preserves the conversation for a retry', async () => {
+    reply({ reply: 'Still here' });
+    get('examples').firstElementChild.click();
+    await settle();
+    fetch.mockRejectedValueOnce(new Error('offline'));
+    get('clear').click();
+    await settle();
+    expect(get('messages').textContent).toContain('Still here');
+    expect(window.sessionStorage.getItem('cinematica.agent.v1')).toContain('Still here');
+    reply({ cleared: true });
+    get('clear').click();
+    await settle();
+    expect(get('messages').textContent).toBe('');
+});
+
 test('upstream outage leaves the panel usable', async () => {
     fetch.mockRejectedValueOnce(new Error('down'));
     get('examples').firstElementChild.click();

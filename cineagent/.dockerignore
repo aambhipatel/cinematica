@@ -5,9 +5,10 @@
 __pycache__
 *.pyc
 .env
-data/cache
-data/hf
+data
 tests
 evals
 docs
-scripts
+scripts/*
+!scripts/seed_sample.py
+!scripts/serve.py

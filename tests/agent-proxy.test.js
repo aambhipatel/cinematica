@@ -54,12 +54,44 @@ test('rejects cross-site, missing origin, oversized requests and mail commands',
 test('clear invalidates the old session even when its cookie is replayed', async () => {
     const first = await post().send({});
     const cookie = first.headers['set-cookie'][0].split(';')[0];
+    client.post.mockResolvedValueOnce({ data: { cleared: true } });
     await post('session/clear').set('Cookie', cookie).send({}).expect(200);
     await post().set('Cookie', cookie).send({}).expect(200);
     expect(client.post.mock.calls[2][1].session_id).not.toBe(client.post.mock.calls[0][1].session_id);
 });
 
+test('failed clear keeps the original session until deletion is confirmed', async () => {
+    const first = await post().send({});
+    const cookie = first.headers['set-cookie'][0].split(';')[0];
+    client.post.mockRejectedValueOnce({ code: 'ECONNREFUSED' });
+    const clear = () => post('session/clear').set('Cookie', cookie).send({});
+    expect((await clear().expect(503)).headers['set-cookie']).toBeUndefined();
+    expect((await clear().expect(503)).headers['set-cookie']).toBeUndefined();
+    client.post.mockResolvedValueOnce({ data: { cleared: true } });
+    expect((await clear().expect(200)).headers['set-cookie'][0]).toMatch(/^cineagent=;/);
+    expect(client.post.mock.calls[3][1].session_id).toBe(client.post.mock.calls[0][1].session_id);
+});
+
 test('main app mounts the protected proxy', async () => {
     const { app: main } = require('../app');
     await request(main).post('/api/agent/chat').send({}).expect(403);
+});
+
+test('configures X-Agent-Token on outbound Axios client when AGENT_TOKEN is set (Patch 2)', async () => {
+    const axios = require('axios');
+    const prev = process.env.AGENT_TOKEN;
+    process.env.AGENT_TOKEN = 'test-shared-secret';
+    const postSpy = jest.fn().mockResolvedValue({ data: { reply: 'ok' } });
+    const createSpy = jest.spyOn(axios, 'create').mockReturnValue({ post: postSpy });
+    try {
+        const proxyApp = express().use('/api/agent', createAgentProxy({ logger }));
+        await request(proxyApp).post('/api/agent/chat').set('Host', 'example.test').set('Origin', 'http://example.test').send({ message: 'hi' }).expect(200);
+        expect(createSpy).toHaveBeenCalledWith(expect.objectContaining({
+            headers: { 'X-Agent-Token': 'test-shared-secret' }
+        }));
+    } finally {
+        createSpy.mockRestore();
+        if (prev === undefined) delete process.env.AGENT_TOKEN;
+        else process.env.AGENT_TOKEN = prev;
+    }
 });
