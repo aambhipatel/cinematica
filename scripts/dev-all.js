@@ -70,6 +70,8 @@ web.on('exit', code => {
 });
 
 if (local) {
+    shared.CINE_TRACE = process.env.CINE_TRACE || '1';
+    shared.PYTHONIOENCODING = 'utf-8';
     const agent = start(
         'agent',
         python,

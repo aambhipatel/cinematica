@@ -22,6 +22,7 @@ from starlette.exceptions import HTTPException
 from cineagent.db.store import connect
 from cineagent.llm import llm
 from cineagent.orchestrator.router import Orchestrator
+from cineagent.orchestrator.trace import timeline
 
 log = logging.getLogger("uvicorn.error.cineagent")
 TIMEOUT = float(
@@ -48,6 +49,9 @@ def check_timeout_ordering():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     check_timeout_ordering()
+    if os.getenv("CINE_TRACE") == "1":
+        mode = "offline mock" if llm.uses_mock() else "API provider"
+        log.info("CineAgent web | %s | live routing trace enabled", mode)
     # Requests drain via Uvicorn's --timeout-graceful-shutdown; SQLite connections
     # open and close per request under WAL mode.
     yield
@@ -112,6 +116,7 @@ async def timeout_error(request, exc):
 async def boundary(request: Request, call_next):
     started = time.monotonic()
     request_id = uuid4().hex
+    request.state.request_id = request_id
     request.state.deadline = started + TIMEOUT
     # Authenticates the Express -> FastAPI hop only; the browser never sees this token.
     agent_token = os.getenv("AGENT_TOKEN", "")
@@ -277,7 +282,11 @@ async def clear(payload: SessionRequest, request: Request):
 
 @app.post("/chat")
 async def chat(payload: Chat, request: Request):
-    return await asyncio.to_thread(dispatch, "chat", payload, request.state.deadline)
+    # to_thread carries this request's trace sink into the orchestrator worker.
+    with timeline(os.getenv("CINE_TRACE") == "1", request_id=request.state.request_id):
+        return await asyncio.to_thread(
+            dispatch, "chat", payload, request.state.deadline
+        )
 
 
 @app.post("/email/draft")

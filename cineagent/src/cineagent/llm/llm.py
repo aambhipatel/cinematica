@@ -340,6 +340,11 @@ def strict_schema(model):
     return schema
 
 
+def uses_mock():
+    key = os.getenv(os.getenv("LLM_PROVIDER", "openai").upper() + "_API_KEY")
+    return os.getenv("MOCK_LLM", "1" if not key else "0") == "1"
+
+
 def generate(prompt, message, model, mock):
     if using_plan():
         plan = active_plan.get()
@@ -357,7 +362,8 @@ def generate(prompt, message, model, mock):
     if provider not in ("openai", "anthropic"):
         raise ValueError("Unknown LLM_PROVIDER")
     key = os.getenv(provider.upper() + "_API_KEY")
-    if os.getenv("MOCK_LLM", "1" if not key else "0") == "1":
+    if uses_mock():
+        step("Offline mock / " + model.__name__)
         return model.model_validate(mock())
     if not key:
         raise RuntimeError("Missing provider key. Set MOCK_LLM=1 for offline use.")

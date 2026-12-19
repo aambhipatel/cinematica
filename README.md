@@ -271,6 +271,8 @@ npm run dev:all
 
 `npm run dev:all` starts Node and FastAPI on loopback using `cineagent/.venv` when present. The launcher reads `AGENT_URL` from the shell or root `.env`. For local launches it shares one token, preferring the shell, root `.env`, then `cineagent/.env`, and generates a temporary token if none is set. A remote URL skips the local Python process. The web app remains usable during an assistant outage.
 
+The local `dev:all` terminal displays the model mode and a timed route for each chat message. Each line includes a short request ID so overlapping conversations can be followed separately. Set `CINE_TRACE=0` in the shell before launch to disable it. Offline mock mode uses local rules. Browser sign-in for ChatGPT is available through the [interactive CLI](cineagent/README.md#continue-with-chatgpt) and does not transfer to the web service.
+
 ### Run with Docker Compose
 
 ```bash

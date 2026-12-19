@@ -15,7 +15,7 @@ def step(label):
 
 
 @contextmanager
-def timeline(enabled=True):
+def timeline(enabled=True, *, request_id=""):
     """Show cumulative time so the gap between rows exposes the slow stage."""
     if not enabled:
         yield
@@ -26,12 +26,13 @@ def timeline(enabled=True):
     except UnicodeEncodeError:
         top, bar, end = "+-", "| ", "+-"
     start = perf_counter()
+    tag = f"[{request_id[:8]}] " if request_id else ""
 
     def emit(label, prefix=bar):
         elapsed = (perf_counter() - start) * 1000
-        print(f"{prefix} {elapsed:8.1f} ms  {label}", flush=True)
+        print(f"{tag}{prefix} {elapsed:8.1f} ms  {label}", flush=True)
 
-    print(f"\n{top} CineAgent   /   elapsed time", flush=True)
+    print(f"\n{tag}{top} CineAgent   /   elapsed time", flush=True)
     token = _sink.set(emit)
     try:
         yield

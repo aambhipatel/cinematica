@@ -112,6 +112,20 @@ def test_validation_and_private_logs(client, caplog):
     assert private not in caplog.text and "duration_ms" in caplog.text
 
 
+def test_web_timeline(client, monkeypatch, capsys):
+    monkeypatch.setenv("CINE_TRACE", "1")
+    response = post(client, "/chat", message="top 3 movies")
+    trace = capsys.readouterr().out
+    assert response.headers["x-request-id"][:8] in trace
+    assert "top 3 movies" not in trace and "alice" not in trace
+    assert "Offline mock" in trace and "SQLite / indexed title search" in trace
+    assert trace.index("Memory / load") < trace.index("Router / classify")
+    assert trace.index("Memory / save") < trace.index("Response")
+    monkeypatch.setenv("CINE_TRACE", "0")
+    post(client, "/chat", message="top 3 movies")
+    assert "Router / classify" not in capsys.readouterr().out
+
+
 def test_timeout(client, monkeypatch):
     monkeypatch.setattr(http, "TIMEOUT", 0.03)
     monkeypatch.setattr(http, "dispatch", lambda *args: time.sleep(0.15))
