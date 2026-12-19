@@ -1,6 +1,6 @@
 const request = require('supertest');
 const { LRUCache } = require('lru-cache');
-const { app, searchCache, httpClient, resultsLimiter } = require('../app');
+const { app, searchCache, httpClient, resultsLimiter, aggregation, resultsSearch } = require('../app');
 const { HOUR } = require('../aggregation');
 const { createResultsSearch, validateSearch, resultsKey, detailKey, mapResults, rememberResults, exactId, safeResultsURL, RESULT_PREFIX } = require('../search-results');
 const log = { info: jest.fn(), warn: jest.fn() };
@@ -133,5 +133,35 @@ describe('Cache partition, expiry, rate limiting, and exact details', () => {
         const res = await request(app).get('/search?q=batman&page=2&type=movie&year=1989');
         expect(res.status).toBe(200); expect(res.text).toContain('id="resultsView" class=" py-6'); expect(res.text).toContain('data-query-form'); expect(res.text).toContain('name="q"');
         const home = await request(app).get('/'); expect(home.text.includes('href="/search?title=tt')).toBe(true); expect(httpClient.get).not.toHaveBeenCalled();
+    });
+    test('serves stale cached search results on 429 and shares cooldown (Patch 9)', async () => {
+        // Verify shared cooldowns map instance with aggregation
+        expect(resultsSearch.cooldowns).toBe(aggregation.cooldowns);
+        aggregation.cooldowns.clear();
+        resultsSearch.staleStore.clear();
+        // Prime cache + stale fallback
+        httpClient.get.mockResolvedValueOnce(response(record('tt0096895')));
+        const primed = await request(app).get('/api/search?q=staletest');
+        expect(primed.status).toBe(200);
+        expect(primed.headers['x-stale']).toBeUndefined();
+        // Expire fresh LRU entry while stale entry persists
+        searchCache.delete(resultsKey(state({ query: 'staletest' })));
+        httpClient.get.mockRejectedValueOnce({ response: { status: 429, headers: { 'retry-after': '60' } } });
+        const stale1 = await request(app).get('/api/search?q=staletest');
+        expect(stale1.status).toBe(200);
+        expect(stale1.headers['x-stale']).toBe('true');
+        expect(stale1.body.results[0].imdbId).toBe('tt0096895');
+        const callsAfter429 = httpClient.get.mock.calls.length;
+        // Second request within cooldown must short-circuit without calling OMDb
+        const stale2 = await request(app).get('/api/search?q=staletest');
+        expect(stale2.status).toBe(200);
+        expect(stale2.headers['x-stale']).toBe('true');
+        expect(httpClient.get.mock.calls.length).toBe(callsAfter429);
+        // Empty cache during cooldown returns 502 SOURCE_UNAVAILABLE
+        const cold = await request(app).get('/api/search?q=nevercached');
+        expect(cold.status).toBe(502);
+        expect(cold.body.error.code).toBe('SOURCE_UNAVAILABLE');
+        // Clean up cooldown so other tests are unaffected
+        aggregation.cooldowns.clear();
     });
 });

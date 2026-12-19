@@ -212,19 +212,31 @@ class Plan:
 
 def sign_in(new=False, consent=False):
     """Remember public registrations per workspace, without saving any bearer tokens."""
-    folder = Path(os.getenv("LOCALAPPDATA") or Path.home() / ".config") / "CineAgent"
+    config_root = os.getenv("LOCALAPPDATA") or os.getenv("XDG_CONFIG_HOME")
+    folder = (
+        Path(config_root) if config_root else Path.home() / ".config"
+    ) / "CineAgent"
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = folder / "registrations.json"
-    saved = (
-        json.loads(path.read_text())
-        if path.exists()
-        else {"host": uuid.uuid4().urn, "clients": {}}
-    )
+    saved = {"host": uuid.uuid4().urn, "clients": {}}
+    if path.exists():
+        try:
+            loaded = json.loads(path.read_text())
+            if (
+                isinstance(loaded, dict)
+                and isinstance(loaded.get("clients"), dict)
+                and isinstance(loaded.get("host"), str)
+            ):
+                saved = loaded
+        except (ValueError, OSError):
+            print("Warning: saved registrations file was unreadable; starting fresh.")
 
     def save():
         tmp = path.with_suffix("." + uuid.uuid4().hex)
         tmp.write_text(json.dumps(saved))
         tmp.replace(path)
+        if os.name == "posix":
+            os.chmod(path, 0o600)
 
     if not path.exists():
         save()

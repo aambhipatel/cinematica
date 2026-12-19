@@ -7,6 +7,7 @@ from cineagent.db.query_builder import PROJECTION
 from cineagent.db.store import connect, query
 from cineagent.orchestrator.trace import step
 from cineagent.retrieval.index import Index, catalog
+from cineagent.safety.content import suspicious
 
 from .base import Agent, AgentResult, standalone
 from .parser import Filters, offline
@@ -102,6 +103,8 @@ class Recommend(Agent):
             if len(found) != 1:
                 return AgentResult("Which single title should I use as the seed?")
             seed = found[0]
+            if seed.get("overview") and suspicious(seed["overview"]):
+                seed = {**seed, "overview": ""}
             step("Parser / apply recommendation constraints")
             prefix = offline(message[: match.start()])
             if prefix.filters:

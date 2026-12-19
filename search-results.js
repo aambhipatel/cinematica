@@ -1,4 +1,6 @@
-const { HOUR, image } = require('./aggregation');
+const { HOUR, image, parseRetryAfter } = require('./aggregation');
+const OMDB_SEARCH_URL = 'https://www.omdbapi.com/';
+const OMDB_HOST = new URL(OMDB_SEARCH_URL).host;
 const RESULT_PREFIX = 'v1:results:';
 const RESULT_CACHE_LIMIT = 100;
 const normalizeQuery = q => q.trim().replace(/\s+/g, ' ');
@@ -48,8 +50,15 @@ function mapResults(data, state) {
     if (state.page === 1) results.sort((a, b) => Number(normalizeQuery(b.title).toLowerCase() === state.query.toLowerCase()) - Number(normalizeQuery(a.title).toLowerCase() === state.query.toLowerCase()));
     return { query: state.query, page: state.page, totalResults: total, totalPages: Math.min(100, Math.ceil(total / 10)), results };
 }
-function createResultsSearch({ httpClient, cache, logger, env = process.env }) {
+function createResultsSearch({ httpClient, cache, logger, env = process.env, cooldowns = new Map() }) {
     const pending = new Map();
+    const staleStore = new Map();
+    const rememberStale = (key, value) => {
+        staleStore.delete(key);
+        staleStore.set(key, value);
+        while (staleStore.size > RESULT_CACHE_LIMIT) staleStore.delete(staleStore.keys().next().value);
+    };
+    const getStale = key => cache.get(key, { allowStale: true, noDeleteOnStaleGet: true }) || staleStore.get(key);
     async function search(state, log = logger) {
         log.info({ event: 'results_search_request', queryLength: state.query.length, page: state.page, type: state.type, year: state.year || null }, 'Search results requested');
         if (exactId(state.query)) return { query: state.query, page: state.page, totalResults: 0, totalPages: 0, results: [], redirect: '/search?title=' + state.query };
@@ -59,11 +68,16 @@ function createResultsSearch({ httpClient, cache, logger, env = process.env }) {
             log.info({ event: 'results_search_complete', resultCount: cached.results.length, totalResults: cached.totalResults }, 'Search results served');
             return { ...cached, query: state.query };
         }
+        if ((cooldowns.get(OMDB_HOST) || 0) > Date.now()) {
+            const stale = getStale(key);
+            if (stale) return { ...stale, query: state.query, stale: true };
+            throw searchError(502, 'SOURCE_UNAVAILABLE', 'Search is temporarily unavailable. Please retry.');
+        }
         if (pending.has(key)) return { ...await pending.get(key), query: state.query };
         const work = (async () => {
             try {
                 if (!env.OMDB_API_KEY) throw new Error('OMDb is not configured');
-                const response = await httpClient.get('https://www.omdbapi.com/', { params: { s: state.query, page: state.page, ...(state.type !== 'all' ? { type: state.type } : {}), ...(state.year ? { y: state.year } : {}), apikey: env.OMDB_API_KEY }, timeout: 4000, maxContentLength: 1024 * 1024 });
+                const response = await httpClient.get(OMDB_SEARCH_URL, { params: { s: state.query, page: state.page, ...(state.type !== 'all' ? { type: state.type } : {}), ...(state.year ? { y: state.year } : {}), apikey: env.OMDB_API_KEY }, timeout: 4000, maxContentLength: 1024 * 1024 });
                 const data = response.data;
                 let result;
                 if (data?.Response === 'False') {
@@ -73,18 +87,25 @@ function createResultsSearch({ httpClient, cache, logger, env = process.env }) {
                 } else if (data?.Response === 'True') result = mapResults(data, state);
                 else throw new Error('Invalid search response');
                 rememberResults(cache, key, result);
+                rememberStale(key, result);
                 log.info({ event: 'results_search_complete', resultCount: result.results.length, totalResults: result.totalResults }, 'Search results assembled');
                 return result;
             } catch (error) {
-                log.warn({ event: 'results_search_failure', source: 'OMDb', status: error.response?.status || error.status || null, code: error.code === 'REFINE_QUERY' ? error.code : 'SOURCE_UNAVAILABLE' }, 'Search provider could not complete the request');
+                const status = error.response?.status || error.status || null;
+                log.warn({ event: 'results_search_failure', source: 'OMDb', status, code: error.code === 'REFINE_QUERY' ? error.code : 'SOURCE_UNAVAILABLE' }, 'Search provider could not complete the request');
                 // Never log Axios errors/configuration or raw upstream text: they can contain keys.
                 if (error.code === 'REFINE_QUERY') throw error;
+                if (status === 429) {
+                    cooldowns.set(OMDB_HOST, parseRetryAfter(error.response?.headers?.['retry-after']));
+                    const stale = getStale(key);
+                    if (stale) return { ...stale, query: state.query, stale: true };
+                }
                 throw searchError(502, 'SOURCE_UNAVAILABLE', 'Search is temporarily unavailable. Please retry.');
             }
         })();
         pending.set(key, work);
         try { return await work; } finally { pending.delete(key); }
     }
-    return { search };
+    return { search, cooldowns, staleStore };
 }
 module.exports = { createResultsSearch, validateSearch, normalizeQuery, exactId, detailKey, resultsKey, rememberResults, mapResults, safeResultsURL, RESULT_PREFIX, RESULT_CACHE_LIMIT };

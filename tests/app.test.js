@@ -111,6 +111,47 @@ describe('In-Memory Oscar Database Indexing', () => {
     });
 });
 
+describe('Updated Oscar records', () => {
+    it.each(['2024', '2025'])('indexes every identified movie association in the %s records', year => {
+        const records = require('../oscar-nominations.json').filter(record => record.year === year);
+        expect(records.length).toBeGreaterThan(0);
+        const index = getOscarIndex();
+        for (const record of records) {
+            for (const movie of record.movies) {
+                if (movie.imdb_id) expect(index.get(movie.imdb_id)).toContainEqual(record);
+            }
+        }
+    });
+
+    it('recovers missing IDs from same-year records without modifying those records', () => {
+        const records = require('../oscar-nominations.json');
+        for (const [year, title, id] of [['2024', 'The Brutalist', 'tt8999762'], ['2025', 'Frankenstein', 'tt27393457']]) {
+            const missing = records.filter(r => r.year === year && r.movies.some(m => m.title === title && !m.imdb_id));
+            expect(missing.length).toBeGreaterThan(0);
+            for (const record of missing) expect(getOscarIndex().get(id)).toContainEqual(record);
+            expect(missing.every(r => r.movies.some(m => !m.imdb_id))).toBe(true);
+        }
+        expect(getOscarIndex().has(null)).toBe(false);
+    });
+
+    it('renders the new Best Casting winner and nominee names', async () => {
+        const ejs = require('ejs');
+        const path = require('path');
+        const records = require('../oscar-nominations.json').filter(record => record.year === '2025' && record.category === 'Best Casting');
+        expect(records.some(record => record.won)).toBe(true);
+        expect(records.some(record => !record.won)).toBe(true);
+        for (const record of records) {
+            const html = await ejs.renderFile(path.join(__dirname, '../views/index.ejs'), {
+                movie: { Title: record.movies[0].title, Type: 'movie', Poster: 'N/A', Scores: [], Ratings: [], Oscars: [record] },
+                error: null, searchMode: false, backToResults: null, maxSearchYear: new Date().getFullYear() + 5, formatWatchTime: () => ''
+            });
+            expect(html).toContain('Best Casting');
+            expect(html).toContain(record.won ? 'aria-label="Oscar wins"' : 'aria-label="Oscar nominations"');
+            for (const person of record.nominees) expect(html).toContain(ejs.escapeXML(person));
+        }
+    });
+});
+
 describe('LRU Cache Behavior', () => {
     it('should serve cached search results without downstream requests', async () => {
         const mockMovie = {
@@ -146,13 +187,32 @@ describe('LRU Cache Behavior', () => {
         expect(res.text).toContain('Unit Test Film');
     });
 
-    it('POST /cache/reset should clear the search cache', async () => {
-        searchCache.set('temp movie', { Title: 'Temp Movie' });
-        expect(searchCache.size).toBeGreaterThan(0);
+    it('POST /cache/reset enforces CACHE_RESET_TOKEN (Patch 5)', async () => {
+        const prev = process.env.CACHE_RESET_TOKEN;
+        try {
+            delete process.env.CACHE_RESET_TOKEN;
+            searchCache.set('temp movie', { Title: 'Temp Movie' });
+            const disabled = await request(app).post('/cache/reset');
+            expect(disabled.status).toBe(403);
+            expect(disabled.body.error.code).toBe('DISABLED');
+            expect(searchCache.size).toBeGreaterThan(0);
 
-        const res = await request(app).post('/cache/reset');
-        expect(res.status).toBe(200);
-        expect(res.body).toHaveProperty('status', 'cleared');
-        expect(searchCache.size).toBe(0);
+            process.env.CACHE_RESET_TOKEN = 'operator-secret';
+            const missing = await request(app).post('/cache/reset');
+            expect(missing.status).toBe(401);
+
+            const wrong = await request(app).post('/cache/reset').set('Authorization', 'Bearer wrong-token');
+            expect(wrong.status).toBe(401);
+            expect(searchCache.size).toBeGreaterThan(0);
+
+            const res = await request(app).post('/cache/reset').set('Authorization', 'Bearer operator-secret');
+            expect(res.status).toBe(200);
+            expect(res.body).toEqual(expect.objectContaining({ status: 'cleared', currentEntries: 0 }));
+            expect(res.body.previousEntries).toBeGreaterThan(0);
+            expect(searchCache.size).toBe(0);
+        } finally {
+            if (prev === undefined) delete process.env.CACHE_RESET_TOKEN;
+            else process.env.CACHE_RESET_TOKEN = prev;
+        }
     });
 });

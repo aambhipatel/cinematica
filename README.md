@@ -196,7 +196,7 @@ API errors use a consistent envelope:
 | `GET /api/spotlight` | Returns randomized entries from the local recommendation pool. |
 | `GET /healthz` | Process liveness and uptime. |
 | `GET /readyz` | Oscar-index readiness plus indexed movie/cache entry counts; 503 until the index is available. |
-| `POST /cache/reset` | Clears all server cache namespaces and reports entry counts. |
+| `POST /cache/reset` | Clears the primary search cache and reports entry counts. Requires a bearer token. |
 | `POST /log` | Receives a client telemetry message; returns 204. |
 
 Episode routes accept IMDb IDs with tt plus 1–12 digits and canonical season integers 0–200; 0 represents specials. Responses use 400 for invalid parameters, 404 for missing/non-series titles or absent seasons, 502 for provider failure, and 429 for throttling. A genuinely empty season returns 200 with an empty episodes array. The JSON error envelope above applies to these APIs; rendered page routes can return HTML errors.
@@ -226,7 +226,7 @@ Helmet sets security headers and the Content Security Policy. Interactive poster
 
 JSON request bodies are limited to 10 KB. Telemetry messages are limited to 200 characters and stripped of control characters.
 
-Pino emits structured logs with request IDs. Search-result events record query length, cache outcomes, and counts rather than raw query text; legacy detail-route logs include the title argument. API keys and full upstream request configurations are not logged. Routine health polling is excluded from automatic request logs.
+Pino emits structured logs with request IDs. Search-result events record query length, cache outcomes, and counts rather than raw query text; detail lookups record title length and whether the input was an IMDb ID. API keys and full upstream request configurations are not logged. Routine health polling is excluded from automatic request logs.
 
 SIGTERM and SIGINT stop accepting new connections and allow active requests to finish, with a five-second forced-exit timeout. Health/readiness endpoints support process monitoring; readiness checks the local Oscar index, not live provider connectivity.
 
@@ -241,7 +241,7 @@ docker run --rm --name cinematica -p 3000:3000 --env-file .env cinematica
 
 Set `NODE_ENV`=production for a deployed process. The image already sets it. The image's health check calls /healthz; use /readyz separately when startup readiness matters.
 
-/cache/reset currently has no authentication. Restrict access to that route at the deployment boundary if it should be an operator-only action. All rate limits and caches are process-local.
+The server disables `POST /cache/reset` unless you set `CACHE_RESET_TOKEN`. Send the configured value as a bearer token in the Authorization header. All rate limits and caches are process-local.
 
 ## CineAgent assistant
 
@@ -306,7 +306,7 @@ The interactive CLI remains available (`cineagent/README.md`). Watchlist email a
 
 The JS suite mocks external HTTP globally and uses dummy test credentials, so it does not need real API keys or a local `.env` file. It covers search and episode validation, provider mapping/fallbacks, failure isolation, rate limits, telemetry, health checks, Oscar indexing, TV calculations, cache behavior, proxy session/origin/rate-limit/error handling, and JSDOM chat UI security and draft flows.
 
-The latest offline run passed 172 Node tests across eight suites and 102 Python tests, including the local changes listed below. A clean checkout of [`3b295f7`](https://github.com/aambhipatel/cinematica/commit/3b295f7d88b74e83048cab509a5ac11fafb0a50d) passed 99 Node tests and 97 Python tests. The [Node and Docker workflow](https://github.com/aambhipatel/cinematica/actions/runs/50443363287) and [CineAgent workflow](https://github.com/aambhipatel/cinematica/actions/runs/50443363310) both passed for that commit.
+The latest offline run passed 172 Node tests across eight suites and 102 Python tests, including the new awards and security tests. An earlier clean checkout of [`3b295f7`](https://github.com/aambhipatel/cinematica/commit/3b295f7d88b74e83048cab509a5ac11fafb0a50d) passed 99 Node tests and 97 Python tests. The [Node and Docker workflow](https://github.com/aambhipatel/cinematica/actions/runs/50443363287) and [CineAgent workflow](https://github.com/aambhipatel/cinematica/actions/runs/50443363310) both passed for that commit.
 
 GitHub Actions runs tests and gates a Docker build on their success. Its current matrix lists Node 18, 20, and 22; this is not the local runtime requirement, and lru-cache 11 declares support for Node 20 or Node 22 and newer. Use Node 22 or 24 for local development.
 
@@ -335,14 +335,19 @@ GitHub Actions runs tests and gates a Docker build on their success. Its current
 - Added isolated Docker Compose networking and a catalog readiness check. On a fresh installation, Compose seeds 2,000 synthetic titles in a separate volume. Existing real and sample catalogs take precedence.
 - Added offline agent, proxy, and browser tests, including approval and prompt-injection checks. Restored missing npm lockfile dependencies so clean installs work across the Node CI matrix.
 
-#### In progress locally
+#### Title pages and awards
 
-These changes are in the working tree and were outside the verified `3b295f7` build.
-
-- Refreshed title pages, poster backgrounds, rating graphics, and the episode guide. Added a Specials section when available.
+- Refreshed title pages, poster backgrounds, rating graphics, and the episode guide. Added a Specials section when available and a compact CineAgent launcher for narrow screens.
 - Updated Oscar records through award year 2025 and added individual and shared recipients. Missing IMDb IDs are filled only when the title and award year identify one record unambiguously.
-- Added shared provider cooldowns and cached search results during OMDb rate limits. Hardened inline scripts, IMDb links, cache resets, reverse-proxy configuration, and session checks.
+
+#### Reliability and security
+
+- Search and title lookups now share provider cooldowns and respect Retry-After headers. Search can serve cached results while OMDb limits requests.
+- Added per-request script nonces, escaped embedded JSON, and validated outbound IMDb links. Cache resets now require a bearer token.
+- Added configurable reverse-proxy trust. The assistant starts a new session when the client IP or browser user agent changes.
 - Separated CLI session names from web sessions, improved recovery from unreadable sign-in registrations, excluded suspicious seed overviews from recommendations, and handled missing analytics values.
+- Added a fallback for OpenAI requests that reject the storage setting and a graceful shutdown timeout for the HTTP service.
+- Expanded regression coverage for awards, TV specials, provider throttling, browser security, session isolation, and model requests. Added image credits and documented the remaining [Tailwind build work](docs/issues/tailwind-prebuild.md).
 
 ### 2.1.0
 

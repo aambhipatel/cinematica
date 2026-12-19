@@ -3,7 +3,7 @@ const express = require('express');
 const { createAgentProxy } = require('../agent-proxy');
 
 const client = { post: jest.fn() };
-const logger = { info: jest.fn() };
+const logger = { info: jest.fn(), warn: jest.fn() };
 let app;
 function post(route = 'chat') {
     return request(app).post('/api/agent/' + route).set('Host', 'example.test').set('Origin', 'http://example.test');
@@ -94,4 +94,60 @@ test('configures X-Agent-Token on outbound Axios client when AGENT_TOKEN is set 
         if (prev === undefined) delete process.env.AGENT_TOKEN;
         else process.env.AGENT_TOKEN = prev;
     }
+});
+
+test('binds session cookie to client fingerprint (Patch 3)', async () => {
+    const first = await post().set('User-Agent', 'Browser-A').send({ message: 'hi' }).expect(200);
+    const cookie = first.headers['set-cookie'][0].split(';')[0];
+    const id1 = client.post.mock.calls[0][1].session_id;
+
+    // Same cookie + same UA reuses session
+    await post().set('Cookie', cookie).set('User-Agent', 'Browser-A').send({ message: 'again' }).expect(200);
+    expect(client.post.mock.calls[1][1].session_id).toBe(id1);
+
+    // Same cookie + different UA mints a new session UUID and logs warning
+    const third = await post().set('Cookie', cookie).set('User-Agent', 'Browser-B').send({ message: 'hi' }).expect(200);
+    const id2 = client.post.mock.calls[2][1].session_id;
+    expect(id2).not.toBe(id1);
+    expect(third.headers['set-cookie'][0]).toContain(id2);
+    expect(logger.warn).toHaveBeenCalled();
+});
+
+test('trust proxy controls req.protocol and Secure cookie flag (Patch 4)', async () => {
+    const withProxy = express();
+    withProxy.set('trust proxy', 1);
+    withProxy.use('/api/agent', createAgentProxy({ client, logger, max: 5, timeout: 100 }));
+    const secureRes = await request(withProxy)
+        .post('/api/agent/chat')
+        .set('Host', 'example.test')
+        .set('Origin', 'https://example.test')
+        .set('X-Forwarded-Proto', 'https')
+        .send({ message: 'hi' })
+        .expect(200);
+    expect(secureRes.headers['set-cookie'][0]).toMatch(/;\s*Secure/i);
+
+    // Without trust proxy, X-Forwarded-Proto: https is ignored so req.protocol stays 'http'
+    // and Origin https://example.test fails closed with 403.
+    const noProxy = express();
+    noProxy.use('/api/agent', createAgentProxy({ client, logger, max: 5, timeout: 100 }));
+    await request(noProxy)
+        .post('/api/agent/chat')
+        .set('Host', 'example.test')
+        .set('Origin', 'https://example.test')
+        .set('X-Forwarded-Proto', 'https')
+        .send({ message: 'hi' })
+        .expect(403);
+});
+
+test('proxy returns 504 when upstream hangs past its own timeout (Patch 8)', async () => {
+    const hangingClient = {
+        post: jest.fn((_path, _body, opts) => new Promise((_resolve, reject) => {
+            opts.signal.addEventListener('abort', () => reject({ code: 'ERR_CANCELED' }));
+        }))
+    };
+    const fastApp = express().use('/api/agent', createAgentProxy({ client: hangingClient, logger, max: 5, timeout: 40 }));
+    const started = Date.now();
+    const res = await request(fastApp).post('/api/agent/chat').set('Host', 'example.test').set('Origin', 'http://example.test').send({ message: 'hi' }).expect(504);
+    expect(res.body.error.code).toBe('AGENT_TIMEOUT');
+    expect(Date.now() - started).toBeLessThan(1000);
 });

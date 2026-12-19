@@ -113,9 +113,16 @@ async function mapLimit(items, limit, work) {
     return output;
 }
 
-function createAggregation({ httpClient, cache, logger, env = process.env }) {
+function parseRetryAfter(header, now = Date.now()) {
+    const seconds = Number(header);
+    const until = Number.isFinite(seconds) && String(header ?? '').trim() !== ''
+        ? now + Math.max(1, seconds) * 1000
+        : Date.parse(header);
+    return Number.isFinite(until) ? until : now + 60000;
+}
+
+function createAggregation({ httpClient, cache, logger, env = process.env, cooldowns = new Map() }) {
     const pending = new Map();
-    const cooldowns = new Map();
     const settings = () => ({ omdb: env.OMDB_API_KEY, tmdb: env.TMDB_API_KEY, maze: env.TVMAZE_ENABLED !== 'false', wiki: env.WIKIDATA_ENABLED !== 'false' });
     const remember = (key, value, partial = value.partial) => { cache.set(key, value, { ttl: partial ? PARTIAL_TTL : HOUR }); return value; };
     async function once(key, work) {
@@ -141,10 +148,7 @@ function createAggregation({ httpClient, cache, logger, env = process.env }) {
             const status = error.response?.status;
             if (status !== 404 || !missingOK) state.partial = true;
             if (status === 429) {
-                const retry = error.response?.headers?.['retry-after'];
-                const seconds = Number(retry);
-                const until = Number.isFinite(seconds) ? Date.now() + Math.max(1, seconds) * 1000 : Date.parse(retry);
-                cooldowns.set(host, Number.isFinite(until) ? until : Date.now() + 60000);
+                cooldowns.set(host, parseRetryAfter(error.response?.headers?.['retry-after']));
             }
             // Never log Axios errors/configs: they can contain query-string keys.
             logger.warn({ source, status: status || null, event: 'source_fallback' }, 'Metadata source unavailable; continuing');
@@ -282,10 +286,12 @@ function createAggregation({ httpClient, cache, logger, env = process.env }) {
                         episodes = normalizeEpisodes(specials, 'TVMaze', 0); providerFound = true;
                     }
                 }
+                let hasSpecials = false;
                 if (n > 0 && episodes.some(e => e.special)) {
-                    if (!context.seasons.some(s => s.number === 0)) context.seasons.push({ number: 0, episodeCount: null, source: 'TVMaze' });
+                    hasSpecials = true;
                     episodes = episodes.filter(e => !e.special);
                 }
+                var seasonHasSpecials = hasSpecials;
             }
             let omdbChecked = Boolean(cached?.omdbChecked);
             if ((enrich || !episodes.length) && n > 0 && settings().omdb) {
@@ -294,7 +300,7 @@ function createAggregation({ httpClient, cache, logger, env = process.env }) {
                 if (omdb) { episodes = mergeEpisodes(episodes, normalizeEpisodes(omdb, 'OMDb', n)); providerFound = true; }
             }
             const partial = state.partial || Boolean(cached?.partial) || !providerFound || positive(season.episodeCount) > episodes.length;
-            const result = { number: n, episodes, partial, unavailable: !providerFound, omdbChecked };
+            const result = { number: n, episodes, partial, unavailable: !providerFound, omdbChecked, hasSpecials: Boolean(cached?.hasSpecials || seasonHasSpecials) };
             logger.info({ imdbId: id, season: n, episodes: episodes.length, partial, event: 'season_loaded' }, 'Season data assembled');
             // A lazy ratings upgrade shares the SAME episode cache without renewing its hour.
             const ttl = cached ? Math.min(cache.getRemainingTTL(key), partial ? PARTIAL_TTL : HOUR) : partial ? PARTIAL_TTL : HOUR;
@@ -331,6 +337,7 @@ function createAggregation({ httpClient, cache, logger, env = process.env }) {
         const addScore = (label, value, max, source, votes) => { if (positive(value) && Number(value) <= max) scores.push({ label, value: Number(value), max, source, votes: votes || null }); };
         const imdbScore = list(movie.Ratings).find(r => r?.Source === 'Internet Movie Database');
         addScore('IMDb', positive(movie.imdbRating) || (imdbScore ? parseFloat(imdbScore.Value) : null), 10, 'OMDb', movie.imdbVotes);
+        // OMDb's Rotten Tomatoes entry is the critic Tomatometer; no audience score is supplied.
         const rt = list(movie.Ratings).find(r => r?.Source === 'Rotten Tomatoes');
         addScore('Tomatometer', rt ? parseFloat(rt.Value) : null, 100, 'OMDb');
         const meta = list(movie.Ratings).find(r => r?.Source === 'Metacritic');
@@ -343,11 +350,15 @@ function createAggregation({ httpClient, cache, logger, env = process.env }) {
             honors = { wins: records.filter(r => r.kind === 'win').length || null, nominations: records.filter(r => r.kind === 'nomination').length || null, source: 'Wikidata', recorded: true, categories: records.map(r => `${r.category}${r.year ? ' (' + r.year + ')' : ''}`) };
         }
         const posters = [metric(image(movie.Poster), 'OMDb'), metric(image(tmdb?.poster_path ? `https://image.tmdb.org/t/p/w500${tmdb.poster_path}` : null), 'TMDB'), metric(image(maze?.image?.original || maze?.image?.medium), 'TVMaze')].filter(p => p.value);
+        const discoveredSpecials = context.isTV && seasonResults.some(s => s.hasSpecials) && !context.seasons.some(s => s.number === 0);
+        const seasons = context.isTV
+            ? (discoveredSpecials ? [...context.seasons, { number: 0, episodeCount: null, source: 'TVMaze' }] : [...context.seasons]).sort((a, b) => a.number - b.number)
+            : [];
         const stats = context.isTV ? computeTVStats(context, seasonResults) : null;
         const partial = state.partial || context.partial || stats?.partial || seasonResults.some(s => s.partial);
-        return { ...movie, Metrics: metrics, Scores: scores, Emmys: honors, DetailedCast: detailedCast, Poster: posters[0]?.value || null, PosterSources: posters, TV: context.isTV ? { seasons: context.seasons, ...stats } : null, Partial: Boolean(partial) };
+        return { ...movie, Metrics: metrics, Scores: scores, Emmys: honors, DetailedCast: detailedCast, Poster: posters[0]?.value || null, PosterSources: posters, TV: context.isTV ? { seasons, ...stats } : null, Partial: Boolean(partial) };
     }
     return { resolveTitle, getSeason, enrichMovie, remember, settings, cooldowns };
 }
 
-module.exports = { createAggregation, aggregateMetric, computeTVStats, parseEmmys, formatWatchTime, money, aired, validId, present, image, metric, mapLimit, searchKey, contextKey, seasonKey, HOUR, PARTIAL_TTL };
+module.exports = { createAggregation, aggregateMetric, computeTVStats, parseEmmys, formatWatchTime, money, aired, validId, present, image, metric, mapLimit, parseRetryAfter, searchKey, contextKey, seasonKey, HOUR, PARTIAL_TTL };

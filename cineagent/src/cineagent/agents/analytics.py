@@ -81,7 +81,7 @@ class Analytics(Agent):
                 + "avg(t.rating) AS value,count(t.rating) AS n FROM titles t"
                 + join
                 + predicate
-                + " AND t.year IS NOT NULL GROUP BY "
+                + " AND t.year IS NOT NULL AND t.rating IS NOT NULL GROUP BY "
                 + group
                 + " ORDER BY "
                 + group
@@ -99,7 +99,8 @@ class Analytics(Agent):
         lines = []
         for row in rows:
             key = " / ".join(str(v) for k, v in row.items() if k not in ("value", "n"))
-            lines.append(f"{key} — {row['value']:.2f} (n={row['n']})")
+            val = "N/A" if row["value"] is None else f"{row['value']:.2f}"
+            lines.append(f"{key} — {val} (n={row['n']})")
         return AgentResult("\n".join([label, *lines]), {"rows": rows})
 
 

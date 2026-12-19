@@ -1,7 +1,7 @@
 const express = require('express');
 const axios = require('axios');
 const rateLimit = require('express-rate-limit');
-const { randomUUID } = require('crypto');
+const { randomUUID, createHash, timingSafeEqual } = require('crypto');
 const { LRUCache } = require('lru-cache');
 
 const cookie = 'cineagent';
@@ -18,6 +18,16 @@ const endpoints = {
     '/session/clear': []
 };
 
+function clientFingerprint(req) {
+    return createHash('sha256')
+        .update((req.ip || '') + '|' + (req.get('user-agent') || ''))
+        .digest();
+}
+
+function sameFingerprint(a, b) {
+    return Buffer.isBuffer(a) && Buffer.isBuffer(b) && a.length === b.length && timingSafeEqual(a, b);
+}
+
 function createAgentProxy({
     logger,
     max = Number(process.env.AGENT_RATE_LIMIT || 30),
@@ -32,6 +42,7 @@ function createAgentProxy({
 } = {}) {
     const router = express.Router();
     // Reject client-invented and previously cleared cookies, even if syntactically valid.
+    // Values store { id, fingerprint, createdAt } to bind sessions to client IP + UA (Patch 3).
     const sessions = new LRUCache({ max: 10000, ttl: 30 * 60 * 1000, updateAgeOnGet: true });
     router.use(rateLimit({
         windowMs: 60000, max, standardHeaders: 'draft-7', legacyHeaders: false,
@@ -61,16 +72,28 @@ function createAgentProxy({
                 return fail(res, 400, 'USE_DRAFT_CONTROLS', 'Use the email controls to manage drafts.');
             }
             const token = (req.get('cookie') || '').split(/;\s*/).find(part => part.startsWith(cookie + '='))?.slice(cookie.length + 1);
-            let id = token && sessions.get(token);
-            const options = { path: '/api/agent', httpOnly: true, sameSite: 'strict', secure: req.secure || req.get('origin').startsWith('https:') };
+            const fingerprint = clientFingerprint(req);
+            const entry = token && sessions.get(token);
+            let id = entry?.id;
+            const origin = req.get('origin') || '';
+            const isHttps = req.secure || origin.startsWith('https:');
+            if (process.env.NODE_ENV === 'production' && !isHttps) {
+                logger?.warn({ requestId, route: path }, 'Issuing non-Secure cineagent cookie over HTTP in production');
+            }
+            const options = { path: '/api/agent', httpOnly: true, sameSite: 'strict', secure: isHttps };
             const clear = path === '/session/clear';
+            if (entry && !sameFingerprint(entry.fingerprint, fingerprint)) {
+                logger?.warn({ requestId, route: path }, 'Session fingerprint mismatch; minting new session');
+                sessions.delete(token);
+                id = undefined;
+            }
             if (clear && !id) {
                 res.clearCookie(cookie, options);
                 return res.json({ cleared: true });
             }
             if (!id) {
                 id = randomUUID();
-                sessions.set(id, id);
+                sessions.set(id, { id, fingerprint, createdAt: Date.now() });
                 res.cookie(cookie, id, options);
             }
             const payload = { session_id: id };

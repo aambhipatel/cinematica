@@ -11,19 +11,19 @@
     <!-- External assets: Fonts, Tailwind CSS, FontAwesome -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
     <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
 
     <!-- Custom Tailwind Configuration -->
-    <script>
+    <script nonce="<%= typeof cspNonce !== 'undefined' ? cspNonce : '' %>">
         tailwind.config = {
             theme: {
                 extend: {
                     fontFamily: {
-                        sans: ['Outfit', 'system-ui', 'sans-serif'],
-                        display: ['Outfit', 'sans-serif'],
+                        sans: ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+                        display: ['Instrument Serif', 'Georgia', 'serif'],
                     },
                     colors: {
                         brand: {
@@ -32,17 +32,17 @@
                             200: '#fde68a',
                             300: '#fcd34d',
                             400: '#fbbf24',
-                            500: '#f59e0b',
+                            500: '#f5b731',
                             600: '#d97706',
                             700: '#b45309',
                             800: '#92400e',
                             900: '#78350f',
-                            950: '#0b0d10',
+                            950: '#090b0e',
                         },
                         surface: {
-                            DEFAULT: '#12151a',
-                            subtle: '#181c23',
-                            border: 'rgba(255, 255, 255, 0.08)',
+                            DEFAULT: '#12161d',
+                            subtle: '#171c25',
+                            border: '#232a36',
                         },
                         accent: {
                             imdb: '#f5c518',
@@ -76,10 +76,6 @@
 
     <style>
         /* Awards share one gold system for Oscars and Primetime Emmys. */
-        .award-card { border: 1px solid var(--award-gold-border); background: var(--award-gold-soft); }
-        .award-text { color: var(--award-gold); }
-        .episode-summary { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-        .episode-summary.expanded { display: block; }
         .episode-skeleton { animation: episodePulse 1.4s ease-in-out infinite; }
         @keyframes episodePulse { 50% { opacity: .4; } }
         @media (prefers-reduced-motion: reduce) { .episode-skeleton { animation: none; } }
@@ -90,11 +86,245 @@
         }
 
         :root {
-            caret-color: #fbbf24;
-            --award-gold: #fbbf24;
-            --award-gold-soft: rgba(251, 191, 36, .1);
-            --award-gold-border: rgba(251, 191, 36, .25);
+            --screen-black: #090b0e;
+            --velvet: #12161d;
+            --rule: #232a36;
+            --linen: #eceef2;
+            --projector: #f5b731;
+            caret-color: var(--projector);
+            --award-gold: var(--projector);
+            --award-gold-text: #f7dda1;
+            --award-gold-muted: #c8b98f;
+            --award-surface: var(--velvet);
+            --award-divider: var(--rule);
+            --award-film-fill: #302919;
+            --award-film-border: #ad8b3d;
+            --award-chip-border: #7f8793;
+            --award-nomination-fill: #202630;
+            --award-nomination-text: #cbd4df;
+            --award-gold-soft: rgba(245, 183, 49, .1);
+            --award-gold-border: rgba(245, 183, 49, .25);
         }
+
+        /* The displayed poster supplies the atmosphere without cross-origin pixel reads. */
+        body { isolation: isolate; background-color: var(--screen-black); color: var(--linen); }
+        .poster-ambience {
+            position: fixed;
+            inset: 0;
+            z-index: -40;
+            overflow: hidden;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 700ms ease-out;
+        }
+        body:has(#detailsView:not(.hidden)) .poster-ambience.is-ready { opacity: 1; }
+        .poster-ambience img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            filter: blur(90px) saturate(1.25) brightness(.6);
+            transform: scale(1.2);
+            opacity: .65;
+        }
+        .poster-ambience::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(180deg, rgba(11,13,16,.15), rgba(11,13,16,.35) 55%, #0b0d10);
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .poster-ambience { transition: none; }
+        }
+
+        .rating-source-mark {
+            height: 28px;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .rating-source-logo {
+            width: auto;
+            height: 24px;
+            max-width: 88px;
+            object-fit: contain;
+        }
+
+        .award-card { container-type: inline-size; padding: 22px; border: 1px solid var(--award-gold-border); border-radius: 16px; background: var(--award-surface); color: #e6eaf0; }
+        .award-header { display: grid; grid-template-columns: 44px minmax(0,1fr); align-items: center; gap: 18px; }
+        .award-emblem { display: flex; align-items: center; justify-content: center; color: var(--award-gold-text); }
+        .oscar-statuette { display: block; width: 36px; height: 92px; object-fit: contain; }
+        .award-body-name { color: #c4cdd9; font-size: 12px; font-weight: 500; line-height: 1.5; }
+        .award-summary { color: var(--award-gold-text); font-size: 23px; line-height: 1.35; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 5px; text-wrap: balance; }
+        .award-meta { color: #b8c3d2; font-size: 12px; line-height: 1.6; margin-top: 8px; }
+        .award-section { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--award-divider); }
+        .award-section-heading { display: flex; align-items: baseline; gap: 9px; color: var(--award-gold-text); font-size: 15px; font-weight: 700; margin-bottom: 0; }
+        .award-section-count { color: var(--award-gold-muted); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
+        .award-section--nominations .award-section-heading, .award-section--recorded .award-section-heading { color: #cbd4df; font-size: 14px; font-weight: 600; }
+        .award-list, .award-names { list-style: none; padding: 0; margin: 0; }
+        .award-list { display: grid; gap: 8px; }
+        .award-row { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--award-chip-border); border-radius: 10px; background: var(--award-nomination-fill); min-width: 0; }
+        .award-row--valued { grid-template-columns: minmax(130px, 190px) minmax(0,1fr); column-gap: 18px; }
+        .award-row[hidden] { display: none; }
+        .award-category { display: flex; flex-wrap: wrap; gap: 6px 9px; align-items: baseline; font-size: 13px; font-weight: 500; line-height: 1.6; color: #cbd4df; overflow-wrap: anywhere; }
+        .award-section--wins .award-category { color: var(--award-gold-text); font-size: 14px; font-weight: 600; }
+        .award-section--wins .award-row { background: var(--award-film-fill); border-color: var(--award-film-border); }
+        .award-row--many { grid-template-columns: minmax(0, 1fr); }
+        @container (max-width: 460px) { .award-row--valued { grid-template-columns: minmax(0, 1fr); } }
+        .award-names { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 8px; min-width: 0; }
+        .award-name-item { display: inline-flex; align-items: baseline; max-width: 100%; min-width: 0; white-space: nowrap; }
+        .award-name-item:not(:last-child)::after { content: '·'; margin-left: 8px; color: var(--award-gold-muted); flex-shrink: 0; }
+        .award-person { display: inline-block; max-width: 100%; overflow-x: auto; white-space: nowrap; font-size: 14px; font-weight: 400; line-height: 1.65; color: #e6eaf0; scrollbar-width: thin; }
+        .award-expand { display: inline-block; margin-top: 12px; padding: 10px 12px; min-height: 44px; border: 1px solid var(--award-gold-border); border-radius: 8px; background: transparent; color: var(--award-gold-text); font-size: 12px; font-weight: 600; cursor: pointer; }
+        .award-expand:hover { background: var(--award-gold-soft); }
+        .award-expand:focus-visible { outline: 2px solid var(--award-gold-text); outline-offset: 4px; }
+        .award-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; padding-top: 16px; margin-top: 16px; border-top: 1px solid var(--award-divider); color: #aeb9c9; font-size: 11px; line-height: 1.7; }
+        @media (max-width: 639px) {
+            .award-card { padding: 18px; }
+            .award-header { grid-template-columns: 34px minmax(0,1fr); gap: 12px; }
+            .oscar-statuette { width: 32px; height: 82px; }
+            .award-summary { font-size: 20px; }
+            .award-row--valued { grid-template-columns: minmax(0,1fr); }
+            .award-row { padding: 12px; gap: 6px; }
+        }
+
+        .award-glyph-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+        .award-slot { margin-top: 16px; min-width: 0; }
+        .award-slot + .award-slot { margin-top: 24px; }
+        .award-slot-heading { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 12px; font-weight: 500; line-height: 1.5; color: var(--award-gold-muted); }
+        .award-slot-icon { width: 16px; height: 16px; flex: 0 0 16px; }
+        .award-film-list { display: flex; flex-direction: column; gap: 8px; list-style: none; margin: 0; padding: 0; }
+        .award-film-band { display: grid; grid-template-columns: 18px minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 12px; background: var(--award-film-fill); border: 1px solid var(--award-film-border); border-radius: 10px; color: var(--award-gold-text); }
+        .award-film-band:not(:has(> .award-film-glyph)) { grid-template-columns: minmax(0,1fr) auto; }
+        .award-film-glyph { width: 18px; height: 18px; flex-shrink: 0; }
+        .award-film-label { min-width: 0; overflow-wrap: anywhere; font-size: 14px; font-weight: 600; line-height: 1.6; }
+        .award-film-status { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 11px; font-weight: 600; }
+        .award-film-status svg { width: 14px; height: 14px; }
+        .award-film-list--chips { flex-direction: column; gap: 8px; }
+        .award-film-chip { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 100%; padding: 12px; background: var(--award-nomination-fill); border: 1px solid var(--award-chip-border); border-radius: 10px; color: var(--award-nomination-text); }
+        .award-film-chip .award-film-label { font-size: 12px; font-weight: 500; }
+
+        /* Episode guide: quiet season navigation and spoiler-conscious episode rows. */
+        .episode-guide-header { margin-bottom: 24px; }
+        .episode-guide-header h4 { color: #fff; font-size: 22px; font-weight: 700; line-height: 1.3; }
+        .episode-guide-header p { color: #b3bbc8; font-size: 13px; line-height: 1.6; margin-top: 8px; }
+        .guide-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 16px; padding-bottom: 24px; border-bottom: 1px solid rgba(255,255,255,.08); }
+        #seasonControls { flex: 1 1 240px; min-width: 0; }
+        .guide-season-label { display: block; color: #cbd5e1; font-size: 12px; font-weight: 600; margin-bottom: 8px; }
+        .guide-season-navigation { display: flex; align-items: center; gap: 8px; }
+        .guide-season-select { flex: 1; min-width: 0; width: 100%; height: 44px; padding: 0 12px; background: #181c23; border: 1px solid #39404b; border-radius: 10px; color: #fff; font: inherit; font-size: 13px; color-scheme: dark; }
+        .guide-button { min-height: 44px; padding: 10px 14px; border: 1px solid #39404b; border-radius: 10px; color: #e2e8f0; background: #181c23; font-size: 12px; font-weight: 600; cursor: pointer; }
+        .guide-button:hover:not(:disabled) { border-color: #fbbf24; color: #fbbf24; }
+        .guide-button:disabled { opacity: .4; cursor: default; }
+        .guide-toggle { display: flex; align-items: center; gap: 9px; min-height: 44px; color: #cbd5e1; font-size: 12px; cursor: pointer; }
+        .guide-toggle input { width: 16px; height: 16px; accent-color: #fbbf24; color-scheme: dark; }
+        .guide-button:focus-visible, .guide-season-select:focus-visible, .guide-toggle input:focus-visible, .episode-preview:focus-visible { outline: 2px solid #fbbf24; outline-offset: 4px; }
+        .guide-overview { margin: 26px 0 18px; }
+        .guide-overview h5 { font-size: 24px; font-weight: 700; color: #fff; line-height: 1.3; }
+        .guide-season-meta { margin-top: 8px; font-size: 12px; line-height: 1.7; color: #b3bbc8; }
+        .guide-overview .episode-score { margin-top: 6px; }
+        .guide-state { padding: 28px 0; }
+        .guide-state h6 { font-size: 15px; color: #f1f5f9; font-weight: 600; }
+        .guide-state p { font-size: 13px; line-height: 1.7; color: #b3bbc8; margin-top: 8px; max-width: 52ch; }
+        .guide-state .guide-button { margin-top: 16px; }
+        .guide-notice { padding: 14px 0 20px; color: #fde68a; font-size: 12px; line-height: 1.7; }
+        .guide-notice .guide-button { display: block; margin-top: 10px; }
+        .guide-episode-list { list-style: none; padding: 0; margin: 0; }
+        .guide-episode-list > li { border-top: 1px solid rgba(255,255,255,.09); }
+        .episode-entry { min-width: 0; }
+        .episode-preview { display: grid; grid-template-columns: 26px 96px minmax(0,1fr) 16px; align-items: center; gap: 14px; padding: 20px 0; cursor: pointer; list-style: none; border-radius: 4px; }
+        .episode-preview::-webkit-details-marker { display: none; }
+        .episode-preview::marker { content: ''; }
+        .episode-preview:hover .episode-title { color: #fbbf24; }
+        .episode-number { color: #9da9ba; font-size: 12px; font-variant-numeric: tabular-nums; align-self: start; padding-top: 3px; }
+        .episode-still { width: 96px; aspect-ratio: 16 / 10; border-radius: 8px; overflow: hidden; background: #212630; display: flex; align-items: center; justify-content: center; color: #8390a4; align-self: start; }
+        .episode-still [hidden] { display: none; }
+        .episode-still img { width: 100%; height: 100%; object-fit: cover; }
+        .episode-information { min-width: 0; }
+        .episode-title { color: #f1f5f9; font-size: 15px; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+        .episode-meta { color: #b3bbc8; font-size: 12px; line-height: 1.7; margin-top: 5px; }
+        .episode-score { color: #fde68a; font-size: 12px; line-height: 1.7; }
+        #episodesTab:not(.guide-ratings-visible) .episode-score { display: none; }
+        .episode-upcoming { display: inline-block; color: #fde68a; font-size: 11px; font-weight: 600; margin-top: 6px; }
+        .guide-chevron { width: 16px; height: 16px; color: #a8b2c1; transition: transform 180ms ease-out; }
+        .episode-entry[open] .guide-chevron { transform: rotate(180deg); color: #fbbf24; }
+        .episode-entry[open] .episode-title { color: #fbbf24; }
+        .episode-details { padding: 0 0 24px 40px; }
+        .episode-details p { color: #cbd5e1; font-size: 13px; line-height: 1.8; max-width: 65ch; overflow-wrap: anywhere; }
+        .episode-details .guide-attribution { color: #9da9ba; font-size: 11px; line-height: 1.7; margin-top: 14px; }
+        .guide-skeleton-row { display: flex; gap: 16px; padding: 22px 0; border-top: 1px solid rgba(255,255,255,.08); }
+        .guide-skeleton-image { width: 96px; height: 60px; flex-shrink: 0; background: #212630; border-radius: 8px; }
+        .guide-skeleton-copy { flex: 1; height: 44px; margin-top: 6px; background: #212630; border-radius: 6px; opacity: .65; }
+        @media (max-width: 560px) {
+            .guide-toolbar { gap: 10px; }
+            #seasonControls { flex-basis: 100%; }
+            .guide-toggle { min-height: 36px; }
+            .guide-season-navigation { gap: 6px; }
+            .guide-button { padding: 10px; }
+            .episode-preview { grid-template-columns: 20px minmax(0,1fr) 16px; gap: 10px; padding: 18px 0; }
+            .episode-still { display: none; }
+            .episode-title { font-size: 14px; }
+            .episode-details { padding-left: 30px; }
+        }
+        @media (prefers-reduced-motion: reduce) { .guide-chevron { transition: none; } }
+
+        /* TV scores use a roomier layout while movie cards retain their existing style. */
+        .tv-rating-heading { display: block; margin-bottom: 18px; }
+        .tv-rating-heading h4 { font-size: 17px; font-weight: 700; color: #f1f5f9; line-height: 1.4; }
+        .tv-rating-heading p { margin-top: 6px; font-size: 12px; color: #aeb9c9; line-height: 1.6; }
+        .tv-rating-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+        .tv-rating-card {
+            min-height: 148px;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 76px;
+            grid-template-areas: 'brand ring' 'source ring' 'votes ring';
+            column-gap: 16px;
+            row-gap: 8px;
+            align-items: center;
+            padding: 20px;
+            border: 1px solid rgba(255,255,255,.09);
+            border-radius: 14px;
+            background: #14181f;
+        }
+        .tv-rating-card .rating-source-mark { grid-area: brand; justify-content: flex-start; margin: 0; height: 32px; }
+        .tv-rating-card .rating-source-logo { max-width: min(92px, 100%); }
+        .tv-rating-card .rating-source-logo[src$="/imdb.svg"] { width: 32px; height: 32px; }
+        .tv-rating-card .rating-source-logo[src$="/metacritic.svg"] { width: 28px; height: 28px; }
+        .tv-rating-ring { grid-area: ring; position: relative; width: 76px; height: 76px; display: flex; align-items: center; justify-content: center; }
+        .tv-rating-value { position: absolute; text-align: center; color: #fff; font-size: 21px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+        .tv-rating-value small { display: block; font-size: 11px; font-weight: 500; color: #b8c3d2; margin-top: 5px; }
+        .tv-rating-source { grid-area: source; font-size: 12px; color: #cbd5e1; line-height: 1.6; }
+        .tv-rating-source small { display: block; font-size: 11px; color: #aeb9c9; }
+        .tv-rating-votes { grid-area: votes; font-size: 11px; color: #aeb9c9; line-height: 1.5; }
+        .tv-rating-empty { padding: 20px 0; font-size: 13px; color: #b8c3d2; line-height: 1.7; }
+        @media (min-width: 640px) { .tv-rating-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+
+        /* Episode ratings are opt-in, separate from episode metadata and synopses. */
+        #episodesTab.guide-ratings-visible .episode-preview { grid-template-columns: 26px 96px minmax(0,1fr) 112px 16px; padding-right: 4px; }
+        .episode-preview > .guide-chevron { grid-column: -2 / -1; grid-row: 1; }
+        .episode-preview > .episode-score { grid-column: 4; grid-row: 1; justify-self: end; }
+        .episode-rating-badge { display: inline-flex; align-items: center; justify-content: center; gap: 9px; padding: 9px 10px; min-width: 112px; min-height: 44px; border: 1px solid #35404e; border-radius: 10px; background: #181e27; white-space: nowrap; }
+        .episode-rating-logo { width: 28px; height: 24px; object-fit: contain; flex-shrink: 0; }
+        .episode-rating-logo--wide { width: 34px; height: 18px; }
+        .episode-rating-value { color: var(--episode-rating-brand, #f1f5f9); font-size: 19px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+        .episode-rating-scale { color: #b8c3d2; font-size: 10px; font-weight: 500; margin-left: 3px; }
+        .episode-rating-fallback { color: #cbd5e1; font-size: 10px; font-weight: 600; }
+        .episode-rating-fallback[hidden] { display: none; }
+        .episode-rating-unavailable { color: #aeb9c9; font-size: 11px; padding: 9px 0; }
+        .guide-overview .guide-season-score { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+        #episodesTab .guide-season-score:empty { display: none; }
+        .guide-average-title { display: block; color: #e2e8f0; font-size: 12px; font-weight: 600; }
+        .guide-average-description { display: block; color: #aeb9c9; font-size: 11px; line-height: 1.6; margin-top: 3px; }
+        @media (max-width: 560px) {
+            #episodesTab.guide-ratings-visible .episode-preview { grid-template-columns: 20px minmax(0,1fr) 16px; }
+            .episode-preview > .episode-score { grid-column: 2; grid-row: 2; justify-self: start; }
+            .episode-rating-badge { padding: 8px 10px; }
+        }
+
+        .review-metrics-panel.glass { border-color: rgba(251, 191, 36, .5); }
+        .review-metrics-panel #toggleRatingsBtn { background-color: rgba(251, 191, 36, .1); }
+        .review-metrics-panel #toggleRatingsBtn:hover { background-color: rgba(251, 191, 36, .17); }
+        .review-metrics-panel #toggleRatingsBtn:focus-visible { outline: 2px solid #fbbf24; outline-offset: -4px; }
 
         /* Custom scrollbars */
         ::-webkit-scrollbar {
@@ -203,6 +433,157 @@
 <% const isSeries = movie && movie.Type === 'series';
    const hasValue = v => v !== undefined && v !== null && v !== '' && v !== 'N/A';
    const field = (name, legacy, source = 'OMDb') => movie && movie.Metrics && movie.Metrics[name] ? movie.Metrics[name] : { value: hasValue(legacy) ? legacy : null, source };
+
+   /* Award presentation helpers: pure, display-only; exercised directly by tests. */
+   const AWARD_LABELS = {
+       'Best Cinematography (Color)': 'Best Cinematography',
+       'Best Production Design (Color)': 'Best Production Design',
+       'Best Costume Design (Color)': 'Best Costume Design',
+       'Best Live Action Short (Color)': 'Best Live Action Short',
+       'Best Live Action Short (Comedy or One Reel or Regular)': 'Best Live Action Short'
+   };
+   const AWARD_ORDER = [
+       'Best Picture', 'Unique and Artistic Production', 'Best Director', 'Best Assistant Director',
+       'Best Actor', 'Best Actress', 'Best Supporting Actor', 'Best Supporting Actress',
+       'Best Original Screenplay', 'Best Adapted Screenplay', 'Best Original Story',
+       'Best Casting', 'Best Animated Feature', 'Best International Feature Film',
+       'Best Documentary Feature', 'Best Cinematography (Color)', 'Best Cinematography (Black and White)',
+       'Best Film Editing', 'Best Production Design (Color)', 'Best Production Design (Black and White)',
+       'Best Costume Design (Color)', 'Best Costume Design (Black and White)', 'Best Makeup and Hairstyling',
+       'Best Score', 'Best Original Musical/Secondary Score Category', 'Best Original Song',
+       'Best Sound Mixing', 'Best Sound Editing', 'Best Visual/Special Effects',
+       'Best Animated Short', 'Best Documentary Short', 'Best Live Action Short (Comedy or One Reel or Regular)',
+       'Best Live Action Short (Two-Reel or Novelty)', 'Best Live Action Short (Color)', 'Best Dance Direction'
+   ];
+function awardIsTitleLevel(record, viewed, body = 'oscars') {
+    const normalize = value => String(value || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').trim().replace(/\s+/g, ' ');
+    // Legacy Best Score records sometimes name films rather than composers.
+    // They remain craft awards; never infer a recipient or promote them to film awards.
+    if (body === 'oscars' && (/song/i.test(record.category || '') || record.category === 'Best Score')) return false;
+    // Existing Emmy payloads have category strings but no nominee/title identities.
+    if (body === 'emmys' && (!Array.isArray(record.movies) || !Array.isArray(record.nominees))) {
+        const category = normalize(String(record.category || '').replace(/\s*\(\d{4}\)\s*$/, '').replace(/^Primetime Emmy Award for\s+/i, ''));
+        return ['Outstanding Drama Series', 'Outstanding Comedy Series', 'Outstanding Limited or Anthology Series', 'Outstanding Limited Series', 'Outstanding Miniseries', 'Outstanding Television Movie', 'Outstanding Animated Program'].some(label => normalize(label) === category);
+    }
+    // Zero/multiple movies are ambiguous; keep those records in cast and crew.
+    if (!Array.isArray(record.movies) || record.movies.length !== 1 || !Array.isArray(record.nominees)) return false;
+    const movie = record.movies[0];
+    if (!movie || !normalize(movie.title)) return false;
+    const imdb = viewed.imdbID || viewed.imdb_id;
+    const tmdb = viewed.tmdb_id || viewed.tmdbId || viewed.tmdbID;
+    if (!(imdb && movie.imdb_id && String(imdb) === String(movie.imdb_id)) && !(tmdb && movie.tmdb_id && String(tmdb) === String(movie.tmdb_id))) return false;
+    return record.nominees.some(name => typeof name === 'string' && normalize(name) === normalize(movie.title));
+}
+   const AWARD_FILM_ORDER = ['Best Picture', 'Best International Feature Film', 'Best Animated Feature', 'Best Documentary Feature', 'Best Documentary Short', 'Best Animated Short', 'Best Live Action Short (Comedy or One Reel or Regular)', 'Best Live Action Short (Two-Reel or Novelty)', 'Best Live Action Short (Color)'];
+   function awardSlots(records, viewed, body = 'oscars') {
+       const film = [], people = [];
+       for (const record of records) (awardIsTitleLevel(record, viewed, body) ? film : people).push(record);
+       const filmRows = awardRows(film, viewed.Title);
+       const dataOrder = [...new Set(film.map(record => record.category))];
+       const rank = category => { const i = AWARD_FILM_ORDER.indexOf(category); return i < 0 ? Infinity : i; };
+       filmRows.sort((a,b) => {
+           const aRank = rank(a.category), bRank = rank(b.category);
+           return aRank === Infinity && bRank === Infinity ? dataOrder.indexOf(a.category) - dataOrder.indexOf(b.category) : aRank - bRank;
+       });
+       const slots = [];
+       if (filmRows.length) slots.push({ kind: 'film', label: body === 'emmys' ? 'The show' : 'The film', rows: filmRows });
+       if (people.length) slots.push({ kind: 'people', label: 'Cast and crew', rows: awardRows(people, viewed.Title) });
+       return slots;
+   }
+
+   const AWARD_COLLAPSE_LIMIT = 6;
+   function awardNormalize(value) {
+       return String(value || '').normalize('NFKC').replace(/[‘’]/g, "'").trim().replace(/\s+/g, ' ').toLowerCase();
+   }
+   function awardLabel(category) { return Object.hasOwn(AWARD_LABELS, category) ? AWARD_LABELS[category] : category; }
+   function awardOrdinal(number) {
+       const last = number % 100;
+       return number + (last >= 11 && last <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[number % 10] || 'th'));
+   }
+   function awardCeremony(value) {
+       const raw = String(value ?? '').trim();
+       // Dataset years are eligibility years, not ceremony years.
+       // YYYY >= 1934: number = Y - 1927; ceremony year = Y + 1.
+       // YYYY/YY: number = start - 1926; ceremony year = end + 1.
+       let number, year;
+       if (/^\d{4}$/.test(raw) && Number(raw) >= 1934) {
+           number = Number(raw) - 1927; year = Number(raw) + 1;
+       } else {
+           const split = raw.match(/^(\d{4})\/(\d{2})$/);
+           if (!split) return { raw, number: null, year: null, text: raw };
+           const start = Number(split[1]);
+           let end = Math.floor(start / 100) * 100 + Number(split[2]);
+           if (end < start) end += 100;
+           if (start < 1927 || end !== start + 1) return { raw, number: null, year: null, text: raw };
+           number = start - 1926; year = end + 1;
+       }
+       return { raw, number, year, text: awardOrdinal(number) + ' Academy Awards · ' + year };
+   }
+   function awardRows(records, title) {
+       const groups = new Map();
+       for (const record of records) {
+           const category = typeof record.category === 'string' ? record.category : '';
+           if (!category) continue;
+           if (!groups.has(category)) groups.set(category, { category, label: awardLabel(category), values: [], count: 0, song: /song/i.test(category) });
+           const group = groups.get(category); group.count++;
+           const filmNames = new Set([awardNormalize(title), ...(Array.isArray(record.movies) ? record.movies : []).map(m => awardNormalize(m?.title))]);
+           for (const nominee of Array.isArray(record.nominees) ? record.nominees : []) {
+               if (typeof nominee !== 'string' || !nominee.trim() || nominee === 'N/A' || !group.song && filmNames.has(awardNormalize(nominee))) continue;
+               if (!group.values.some(value => awardNormalize(value) === awardNormalize(nominee))) group.values.push(nominee.trim());
+           }
+       }
+       // Stable sorting keeps categories absent from the map in their original data order.
+       const rank = category => { const index = AWARD_ORDER.indexOf(category); return index < 0 ? Infinity : index; };
+       return [...groups.values()].sort((a,b) => rank(a.category) - rank(b.category));
+   }
+   function awardPlural(count, singular) { return count + ' ' + singular + (count === 1 ? '' : 's'); }
+   function awardPresentations(title) {
+       const cards = [];
+       if (title.Type === 'series' && title.Emmys && (title.Emmys.wins || title.Emmys.nominations)) {
+           const honors = title.Emmys;
+           const wins = Number.isFinite(honors.wins) ? honors.wins : null;
+           const nominations = Number.isFinite(honors.nominations) ? honors.nominations : null;
+           const sections = [];
+           const mappedRows = labels => awardRows((Array.isArray(labels) ? labels : []).map(category => ({ category })), title.Title);
+           const addSection = (kind, heading, count, labels) => {
+               const rows = mappedRows(labels);
+               if (rows.length) sections.push({ kind, heading, count, rows, slots: awardSlots((Array.isArray(labels) ? labels : []).map(category => ({ category })), title, 'emmys') });
+           };
+           addSection('wins', 'Wins', wins, honors.winCategories);
+           addSection('nominations', 'Nominations', nominations, honors.nominationCategories);
+           // Wikidata's combined category strings do not say which category won.
+           // Keep them together instead of assigning a status the data cannot prove.
+           addSection('recorded', 'Recorded categories', null, honors.categories);
+           const summary = [];
+           if (wins !== null) summary.push(awardPlural(wins, 'win'));
+           if (nominations !== null) summary.push(honors.recorded && wins !== null
+               ? awardPlural(wins + nominations, 'nomination') : awardPlural(nominations, 'nomination') + ' reported');
+           cards.push({ id: 'emmys', name: 'Primetime Emmys', emmy: true, summary: summary.join(' · '),
+               meta: honors.recorded ? 'Recorded honors · incomplete coverage' : 'Provider-reported Primetime Emmy honors',
+               sections, source: honors.source, recorded: Boolean(honors.recorded),
+               accessible: wins !== null ? 'Won ' + wins + ' Primetime ' + (wins === 1 ? 'Emmy' : 'Emmys') : '' });
+       }
+       const years = new Map();
+       for (const record of Array.isArray(title.Oscars) ? title.Oscars : []) {
+           const year = String(record.year ?? '');
+           if (!years.has(year)) years.set(year, []);
+           years.get(year).push(record);
+       }
+       [...years.entries()].sort((a,b) => (parseInt(a[0],10) || Infinity) - (parseInt(b[0],10) || Infinity)).forEach(([year, records], index) => {
+           const wins = records.filter(record => record.won);
+           const nominations = records.filter(record => !record.won);
+           const sections = [];
+           if (wins.length) sections.push({ kind: 'wins', heading: 'Wins', count: wins.length, rows: awardRows(wins, title.Title), slots: awardSlots(wins, title) });
+           if (nominations.length) sections.push({ kind: 'nominations', heading: 'Nominations', count: nominations.length, rows: awardRows(nominations, title.Title), slots: awardSlots(nominations, title) });
+           cards.push({ id: 'oscars-' + index, name: 'Academy Awards (Oscars)', emmy: false,
+               summary: awardPlural(wins.length, 'win') + ' · ' + awardPlural(records.length, 'nomination'),
+               meta: awardCeremony(year).text, sections, source: 'Local Oscar records', recorded: false,
+               wins: wins.length, nominations: nominations.length, totalNominations: records.length, year });
+       });
+       return cards;
+   }
+   /* End award presentation helpers. */
+
    const boxOffice = field('boxOffice', movie && movie.BoxOffice);
    const budget = field('budget', movie && movie.Budget, 'TMDB');
    const studio = field('studio', movie && (movie.Studio || movie.Production));
@@ -215,6 +596,12 @@
         <div class="absolute bottom-[-15%] right-[-10%] w-[65vw] h-[65vw] rounded-full bg-amber-600/[0.025] blur-[160px] animate-pulse-glow" style="animation-delay: -2s;"></div>
         <div class="absolute top-[25%] right-[15%] w-[45vw] h-[45vw] rounded-full bg-amber-400/[0.02] blur-[120px] animate-pulse-glow" style="animation-delay: -4s;"></div>
     </div>
+
+    <% if (movie && hasValue(movie.Poster)) { %>
+    <div id="posterAmbience" class="poster-ambience" aria-hidden="true">
+        <img id="posterAmbienceImage" src="<%= movie.Poster %>" alt="" decoding="async">
+    </div>
+    <% } %>
 
     <!-- Navigation Header -->
     <nav class="sticky top-0 z-40 glass border-b border-white/5 px-6 py-4 flex items-center justify-between">
@@ -233,7 +620,7 @@
                 <form action="/search" method="GET" id="navSearchForm" class="flex items-center" data-query-form>
                     <input type="text" name="q" maxlength="100" id="searchInput" placeholder="Search movie..." aria-label="Search movie query" autocomplete="off"
                         class="search-expand bg-slate-900/60 border border-white/10 rounded-full py-1.5 focus:ring-1 focus:ring-brand-500 outline-none text-xs text-white placeholder-slate-400">
-                    <button type="button" onclick="toggleSearch()" id="navSearchBtn" aria-label="Expand search bar"
+                    <button type="button" id="navSearchBtn" aria-label="Expand search bar"
                         class="w-9 h-9 rounded-full bg-white/5 hover:bg-brand-500/20 hover:text-brand-400 flex items-center justify-center transition cursor-pointer text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 focus-visible:ring-offset-brand-950">
                         <i class="fas fa-search text-xs"></i>
                     </button>
@@ -241,7 +628,7 @@
             </div>
 
             <!-- Stats History Trigger -->
-            <button type="button" onclick="toggleStats()" id="statsDrawerBtn" aria-label="Open search history" aria-controls="statsDrawer" aria-expanded="false"
+            <button type="button" id="statsDrawerBtn" aria-label="Open search history" aria-controls="statsDrawer" aria-expanded="false"
                 class="text-xs font-bold text-slate-300 hover:text-white flex items-center gap-2 bg-white/5 hover:bg-white/10 px-4 py-2.5 rounded-full border border-white/5 hover:border-white/10 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 focus-visible:ring-offset-brand-950">
                 <i class="fas fa-history text-brand-400"></i> History
             </button>
@@ -257,7 +644,7 @@
                 </div>
                 <h2 id="historyDrawerHeading" class="text-lg font-bold font-display text-white">Search History</h2>
             </div>
-            <button type="button" onclick="toggleStats()" id="closeHistoryBtn" aria-label="Close search history" class="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 focus-visible:ring-offset-brand-950">
+            <button type="button" id="closeHistoryBtn" aria-label="Close search history" class="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 focus-visible:ring-offset-brand-950">
                 <i class="fas fa-times text-sm"></i>
             </button>
         </div>
@@ -268,7 +655,7 @@
         </div>
 
         <div class="p-6 border-t border-white/5 bg-slate-950/40">
-            <button type="button" onclick="clearHistory()" id="clearHistoryBtn"
+            <button type="button" id="clearHistoryBtn"
                 class="w-full py-3 bg-red-500/10 hover:bg-red-500 text-red-400 hover:text-white font-bold rounded-2xl transition duration-300 flex items-center justify-center gap-2 border border-red-500/10 hover:border-transparent text-sm cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:ring-offset-2 focus-visible:ring-offset-brand-950">
                 <i class="fas fa-trash-alt text-xs"></i> Clear Search History
             </button>
@@ -276,7 +663,7 @@
     </div>
 
     <!-- Drawer Overlay Backing -->
-    <div id="drawerOverlay" onclick="toggleStats()" class="fixed inset-0 z-[90] bg-black/60 backdrop-blur-sm hidden cursor-pointer"></div>
+    <div id="drawerOverlay" class="fixed inset-0 z-[90] bg-black/60 backdrop-blur-sm hidden cursor-pointer"></div>
 
     <!-- Main Container -->
     <main id="mainContent" class="max-w-6xl mx-auto p-6 md:p-8">
@@ -320,38 +707,38 @@
         <% if (!movie) { %>
             <div id="homeView" class="<%= searchMode ? 'hidden' : '' %>">
             <!-- 1. HOMEPAGE / LANDING DESIGN -->
-            <div class="py-12 md:py-20 flex flex-col items-center justify-center text-center max-w-3xl mx-auto space-y-8 animate-fade-in">
-                <div class="space-y-4">
-                    <h1 class="text-4xl sm:text-5xl md:text-6xl font-black font-display tracking-tight leading-tight text-white">
-                        Discover Your Next Cinematic Journey
+            <div class="pt-10 pb-8 md:pt-14 md:pb-10 flex flex-col items-start max-w-4xl mx-auto space-y-6">
+                <div class="space-y-3">
+                    <h1 class="text-4xl sm:text-5xl md:text-6xl font-normal font-display tracking-[-0.02em] leading-[1.06] text-[var(--linen)]">
+                        Read the film before the ratings.
                     </h1>
-                    <p class="text-slate-300 text-sm sm:text-base md:text-lg max-w-2xl mx-auto leading-relaxed">
-                        Search, inspect, and explore multi-source reviews, Oscar awards records, and technical specs for millions of movies and shows.
+                    <p class="text-slate-300 text-sm sm:text-base max-w-[60ch] leading-relaxed">
+                        Cast, production details, episode guides, and Oscar history—ratings stay sealed until you open them.
                     </p>
                 </div>
 
-                <!-- Main Center Search Bar -->
-                <div class="w-full max-w-2xl px-4">
+                <!-- Main Search Bar -->
+                <div class="w-full max-w-2xl">
                     <form action="/search" method="GET" data-query-form>
-                        <div class="flex items-center bg-slate-900/60 border border-white/10 hover:border-white/20 focus-within:border-amber-500/60 focus-within:ring-2 focus-within:ring-amber-500/25 rounded-full transition duration-200 shadow-xl backdrop-blur-md p-1.5 pl-5">
-                            <div class="text-slate-400 text-base shrink-0 group-focus-within:text-amber-400 transition" aria-hidden="true">
+                        <div class="flex items-center bg-[var(--velvet)] border border-[var(--rule)] hover:border-slate-500/60 focus-within:border-[var(--projector)] focus-within:ring-2 focus-within:ring-amber-500/20 rounded-full transition duration-200 p-1.5 pl-5">
+                            <div class="text-slate-400 text-base shrink-0" aria-hidden="true">
                                 <i class="fas fa-search"></i>
                             </div>
-                            <input type="text" name="q" maxlength="100" id="heroSearchInput" placeholder="Search movies or TV series..." required aria-label="Search movies or TV series"
-                                class="w-full bg-transparent border-none outline-none text-white px-4 placeholder-slate-400 text-sm sm:text-base focus:ring-0">
+                            <input type="text" name="q" maxlength="100" id="heroSearchInput" placeholder="Search a movie or TV series…" required aria-label="Search movies or TV series"
+                                class="w-full bg-transparent border-none outline-none text-[var(--linen)] px-4 placeholder-slate-400 text-sm sm:text-base focus:ring-0">
                             <button type="submit" id="heroSearchSubmitBtn"
-                                class="px-6 py-3 bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-black font-black rounded-full transition shadow-lg shadow-amber-500/20 text-xs uppercase tracking-wider shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-brand-950 cursor-pointer">
+                                class="px-6 py-2.5 bg-[var(--projector)] hover:brightness-110 active:scale-[0.98] text-[#181309] font-bold rounded-full transition text-sm shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--projector)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--screen-black)] cursor-pointer">
                                 Search
                             </button>
                         </div>
                     </form>
 
-                    <!-- Popular Suggestion Tags -->
-                    <div class="flex flex-wrap items-center justify-center gap-2 mt-4 text-xs">
-                        <span class="text-slate-400 font-medium">Try searching:</span>
+                    <!-- Example Queries -->
+                    <div class="flex flex-wrap items-center gap-x-2 gap-y-2 mt-4 text-xs">
+                        <span class="text-slate-400">Examples:</span>
                         <% const tags = ['Interstellar', 'The Dark Knight', 'Inception', 'Avatar', 'The Matrix']; %>
                         <% tags.forEach(tag => { %>
-                            <a href="/search?title=<%= encodeURIComponent(tag) %>" class="px-3.5 py-1.5 rounded-full bg-white/[0.04] border border-white/10 text-slate-300 hover:bg-amber-500/15 hover:border-amber-500/30 hover:text-amber-200 transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-brand-950">
+                            <a href="/search?title=<%= encodeURIComponent(tag) %>" class="px-3 py-1.5 rounded-full border border-[var(--rule)] text-slate-300 hover:border-amber-500/50 hover:text-[var(--projector)] transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--projector)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--screen-black)]">
                                 <%= tag %>
                             </a>
                         <% }) %>
@@ -359,62 +746,17 @@
                 </div>
             </div>
 
-            <!-- Features / Value Pillars Strip -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 my-8 max-w-4xl mx-auto">
-                <div class="p-5 rounded-2xl glass border border-white/5 flex items-start gap-4">
-                    <div class="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
-                        <i class="fas fa-gauge-high text-sm"></i>
-                    </div>
-                    <div>
-                        <h2 class="text-sm font-bold text-white mb-1">Multi-Source Critic Dials</h2>
-                        <p class="text-xs text-slate-400 leading-relaxed">Rotten Tomatoes, IMDb, and Metascore ratings presented side-by-side with visual consensus gauges.</p>
-                    </div>
-                </div>
-
-                <div class="p-5 rounded-2xl glass border border-white/5 flex items-start gap-4">
-                    <div class="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
-                        <i class="fas fa-trophy text-sm"></i>
-                    </div>
-                    <div>
-                        <h2 class="text-sm font-bold text-white mb-1">Historical Academy Awards</h2>
-                        <p class="text-xs text-slate-400 leading-relaxed">Comprehensive historical Oscar nominations and wins matched against an in-memory index dating back to 1927.</p>
-                    </div>
-                </div>
-
-                <div class="p-5 rounded-2xl glass border border-white/5 flex items-start gap-4">
-                    <div class="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
-                        <i class="fas fa-clapperboard text-sm"></i>
-                    </div>
-                    <div>
-                        <h2 class="text-sm font-bold text-white mb-1">Production & Cast Intelligence</h2>
-                        <p class="text-xs text-slate-400 leading-relaxed">Verified studio distributors, budgets, box office numbers, and actor filmography profiles.</p>
-                    </div>
-                </div>
-
-                <div class="p-5 rounded-2xl glass border border-white/5 flex items-start gap-4">
-                    <div class="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
-                        <i class="fas fa-eye-slash text-sm" aria-hidden="true"></i>
-                    </div>
-                    <div>
-                        <h2 class="text-sm font-bold text-white mb-1">Form Your Own Perspective</h2>
-                        <p class="text-xs text-slate-400 leading-relaxed">Ratings and reviews stay hidden by default to reduce bias, keeping objective details in focus so you can form your own impression before exploring critical opinion.</p>
-                    </div>
-                </div>
-            </div>
-
             <!-- Recommended Showcase Section (Shuffled from IMDb Top 100) -->
-            <section class="mt-14 mb-8 animate-slide-up" style="animation-delay: 0.2s;">
-                <div class="flex items-center justify-between mb-8">
+            <section class="mt-6 mb-10 pt-8 border-t border-[var(--rule)] max-w-6xl mx-auto">
+                <div class="flex items-end justify-between mb-6 gap-4">
                     <div>
-                        <h2 class="text-xl md:text-2xl font-black font-display tracking-tight text-white">Recommended Spotlight</h2>
-                        <p class="text-xs text-slate-400 mt-0.5">Explore iconic cinematic milestones from the IMDb Top 100</p>
+                        <h2 class="text-2xl md:text-3xl font-normal font-display tracking-[-0.015em] text-[var(--linen)]">Tonight’s spotlight</h2>
+                        <p class="text-xs text-slate-400 mt-1">Five rotating selections from the IMDb Top 100</p>
                     </div>
-                    <div class="h-px flex-1 bg-white/5 mx-6 hidden sm:block"></div>
-                    <div class="flex items-center gap-3">
-                        <span class="text-[11px] text-slate-400 font-semibold tracking-wide hidden sm:inline-block">IMDb Top 100</span>
-                        <button type="button" onclick="shuffleSpotlight()" id="shuffleSpotlightBtn" aria-label="Shuffle recommended movies"
-                            class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/5 hover:bg-amber-500/15 text-slate-300 hover:text-amber-300 border border-white/10 hover:border-amber-500/30 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-brand-950">
-                            <i class="fas fa-shuffle text-[10px]" id="shuffleIcon"></i>
+                    <div class="flex items-center gap-3 shrink-0">
+                        <button type="button" id="shuffleSpotlightBtn" aria-label="Shuffle recommended movies"
+                            class="flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--rule)] hover:border-amber-500/50 text-slate-300 hover:text-[var(--projector)] text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--projector)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--screen-black)]">
+                            <i class="fas fa-shuffle text-[11px]" id="shuffleIcon" aria-hidden="true"></i>
                             <span>Shuffle</span>
                         </button>
                     </div>
@@ -465,7 +807,7 @@
                     <% suggestions.forEach((item, idx) => { %>
                         <a href="/search?title=<%= encodeURIComponent(item.imdbID || item.title) %>" class="group cursor-pointer block relative rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-brand-950">
                             <div class="relative rounded-2xl overflow-hidden bg-slate-900 border border-white/10 group-hover:border-amber-500/40 group-hover:shadow-lg group-hover:shadow-amber-500/10 transition duration-300 mb-3 aspect-[2/3]">
-                                <img src="<%= item.img %>" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');" class="h-full w-full object-cover group-hover:scale-105 transition duration-500" alt="<%= item.title %> poster" loading="lazy">
+                                <img src="<%= item.img %>" data-img-fallback class="h-full w-full object-cover group-hover:scale-105 transition duration-500" alt="<%= item.title %> poster" loading="lazy">
 
 
                                 <!-- Graceful Fallback illustration if image fails -->
@@ -492,19 +834,19 @@
                 </div>
             </section>
 
-            <script id="imdbTop100Data" type="application/json"><%- JSON.stringify(typeof allTop100 !== 'undefined' ? allTop100 : (typeof spotlight !== 'undefined' ? spotlight : [])) %></script>
+            <script id="imdbTop100Data" type="application/json" nonce="<%= typeof cspNonce !== 'undefined' ? cspNonce : '' %>"><%- JSON.stringify(typeof allTop100 !== 'undefined' ? allTop100 : (typeof spotlight !== 'undefined' ? spotlight : [])).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029') %></script>
 
             </div>
         <% } else { %>
             <% if (backToResults) { %><a id="backToResults" href="<%= backToResults %>" class="inline-flex items-center gap-2 text-sm font-semibold text-amber-300 hover:text-amber-200 focus-visible:ring-2 focus-visible:ring-amber-400 rounded-lg py-2 mb-3"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back to results</a><% } %>
             <!-- 2. MOVIE DETAILS INTERFACE REDESIGN -->
-            <div id="detailsView" class="mt-4 grid grid-cols-1 lg:grid-cols-12 gap-8 animate-slide-up">
+            <div id="detailsView" class="mt-4 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10">
 
-                <!-- Left Column (Poster & Static Meta) -->
+                <!-- Left Column (Poster & Production Ledger) -->
                 <div class="lg:col-span-4 flex flex-col gap-6">
-                    <div class="relative group rounded-3xl overflow-hidden glass border border-white/10 shadow-2xl transition duration-500 hover:scale-[1.01]">
+                    <div class="relative group rounded-2xl overflow-hidden bg-[var(--velvet)] border border-[var(--rule)] shadow-2xl">
                         <% if (movie.Poster && movie.Poster !== "N/A") { %>
-                            <img src="<%= movie.Poster %>" onclick="openPosterModal(this.src)" onerror="handlePosterError(this)" data-poster-sources="<%= JSON.stringify(movie.PosterSources || []) %>" class="w-full object-cover aspect-[2/3] cursor-zoom-in hover:opacity-90 transition duration-300" alt="<%= movie.Title %> Poster">
+                            <img id="detailPoster" src="<%= movie.Poster %>" role="button" tabindex="0" aria-label="Enlarge <%= movie.Title %> poster" aria-haspopup="dialog" aria-controls="posterModal" data-poster-sources="<%= JSON.stringify(movie.PosterSources || []) %>" class="w-full object-cover aspect-[2/3] cursor-zoom-in hover:opacity-90 transition duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400" alt="<%= movie.Title %> Poster">
 
                             <!-- Poster Fallback if load fails -->
                             <div class="hidden absolute inset-0 flex flex-col items-center justify-center bg-slate-900 border border-white/5 rounded-3xl p-6 text-center space-y-3">
@@ -531,68 +873,65 @@
                         <div class="absolute inset-0 z-10 pointer-events-none bg-gradient-to-t from-[#0b0d10]/85 via-transparent to-transparent opacity-65"></div>
                     </div>
 
-                    <!-- Quick Specs Grid -->
-                    <div class="glass p-6 rounded-3xl space-y-4">
-                        <h3 class="text-xs font-bold tracking-wider text-slate-300 uppercase">Quick Specifications</h3>
-                        <div class="grid grid-cols-2 gap-3.5">
+                    <!-- Production Ledger (hairline-ruled, no nested cards) -->
+                    <div class="space-y-1">
+                        <h3 class="text-xs font-semibold text-slate-400 pb-2 border-b border-[var(--rule)]">Production details</h3>
+                        <dl class="divide-y divide-[var(--rule)] text-sm">
                             <% if (isSeries && movie.TV && movie.TV.watchTime.value) { %>
-                                <div class="bg-slate-950/40 p-3 rounded-2xl border border-white/5" data-metric="watch-time" title="via <%= movie.TV.watchTime.source %>; <%= movie.TV.watchTime.episodes %> aired episodes across <%= movie.TV.watchTime.seasons %> seasons; specials excluded">
-                                    <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Total watch time</span>
-                                    <span class="text-xs font-bold text-white block"><%= formatWatchTime(movie.TV.watchTime.value, movie.TV.watchTime.approximate) %></span>
+                                <div class="py-2.5 flex items-baseline justify-between gap-4" data-metric="watch-time" title="via <%= movie.TV.watchTime.source %>; <%= movie.TV.watchTime.episodes %> aired episodes across <%= movie.TV.watchTime.seasons %> seasons; specials excluded">
+                                    <dt class="text-xs text-slate-400 shrink-0">Total watch time</dt>
+                                    <dd class="text-xs font-semibold text-[var(--linen)] text-right tabular-nums"><%= formatWatchTime(movie.TV.watchTime.value, movie.TV.watchTime.approximate) %></dd>
                                 </div>
                             <% } else if (!isSeries && boxOffice.value) { %>
-                                <div class="bg-slate-950/40 p-3 rounded-2xl border border-white/5" data-metric="box-office" title="via <%= boxOffice.source %><%= boxOffice.source === 'OMDb' ? '; US box office' : boxOffice.source === 'TMDB' ? '; worldwide revenue' : '; reported box office' %>">
-                                    <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Box Office</span>
-                                    <span class="text-xs font-bold text-white block"><%= boxOffice.value %></span>
+                                <div class="py-2.5 flex items-baseline justify-between gap-4" data-metric="box-office" title="via <%= boxOffice.source %><%= boxOffice.source === 'OMDb' ? '; US box office' : boxOffice.source === 'TMDB' ? '; worldwide revenue' : '; reported box office' %>">
+                                    <dt class="text-xs text-slate-400 shrink-0">Box Office</dt>
+                                    <dd class="text-xs font-semibold text-[var(--linen)] text-right tabular-nums"><%= boxOffice.value %></dd>
                                 </div>
                             <% } %>
                             <% if (hasValue(movie.Released)) { %>
-                                <div class="bg-slate-950/40 p-3 rounded-2xl border border-white/5" title="via OMDb">
-                                    <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Released</span>
-                                    <span class="text-xs font-bold text-white block"><%= movie.Released %></span>
+                                <div class="py-2.5 flex items-baseline justify-between gap-4" title="via OMDb">
+                                    <dt class="text-xs text-slate-400 shrink-0">Released</dt>
+                                    <dd class="text-xs font-semibold text-[var(--linen)] text-right tabular-nums"><%= movie.Released %></dd>
                                 </div>
                             <% } %>
                             <% if (studio.value) { %>
-                                <div class="bg-slate-950/40 p-3 rounded-2xl border border-white/5" title="via <%= studio.source %>">
-                                    <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block"><%= isSeries ? 'Network / Studio' : 'Studio' %></span>
-                                    <span class="text-xs font-bold text-white block break-words"><%= studio.value %></span>
+                                <div class="py-2.5 flex items-baseline justify-between gap-4" title="via <%= studio.source %>">
+                                    <dt class="text-xs text-slate-400 shrink-0"><%= isSeries ? 'Network / Studio' : 'Studio' %></dt>
+                                    <dd class="text-xs font-semibold text-[var(--linen)] text-right break-words"><%= studio.value %></dd>
                                 </div>
                             <% } %>
                             <% if (!isSeries && budget.value) { %>
-                                <div class="bg-slate-950/40 p-3 rounded-2xl border border-white/5" title="via <%= budget.source %>">
-                                    <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Budget</span>
-                                    <span class="text-xs font-bold text-white block"><%= budget.value %></span>
+                                <div class="py-2.5 flex items-baseline justify-between gap-4" title="via <%= budget.source %>">
+                                    <dt class="text-xs text-slate-400 shrink-0">Budget</dt>
+                                    <dd class="text-xs font-semibold text-[var(--linen)] text-right tabular-nums"><%= budget.value %></dd>
                                 </div>
                             <% } %>
-                        </div>
+                        </dl>
 
                         <!-- Primary Action Buttons -->
-                        <% if (movie.imdbID && movie.imdbID !== "N/A") { %>
-                            <div class="pt-2">
-                                <a href="https://www.imdb.com/title/<%= movie.imdbID %>" target="_blank" id="imdbBtn"
-                                    class="w-full flex items-center justify-center gap-2 py-3 bg-accent-imdb hover:bg-[#e2b507] text-black font-black rounded-2xl transition duration-300 group shadow-lg shadow-accent-imdb/10 text-sm">
-                                    <i class="fab fa-imdb text-lg"></i> View on IMDb <i class="fas fa-external-link-alt text-[10px] opacity-70 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition duration-200"></i>
+                        <% if (typeof movie.imdbID === 'string' && /^tt\d{1,12}$/.test(movie.imdbID)) { %>
+                            <div class="pt-4">
+                                <a href="https://www.imdb.com/title/<%= encodeURIComponent(movie.imdbID) %>" target="_blank" rel="noopener noreferrer" id="imdbBtn"
+                                    class="w-full flex items-center justify-center gap-2 py-2.5 bg-accent-imdb hover:bg-[#e2b507] text-[#181309] font-bold rounded-full transition duration-200 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--projector)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--screen-black)]">
+                                    <i class="fab fa-imdb text-lg" aria-hidden="true"></i> View on IMDb <i class="fas fa-external-link-alt text-[11px] opacity-75" aria-hidden="true"></i>
                                 </a>
                             </div>
                         <% } %>
                     </div>
                 </div>
 
-                <!-- Right Column (Tabbed Dashboard) -->
-                <div class="lg:col-span-8 flex flex-col gap-6">
+                <!-- Right Column (Dossier & Tabbed Guide) -->
+                <div class="lg:col-span-8 flex flex-col gap-7">
 
                     <!-- Title block & plot -->
-                    <div class="glass p-8 rounded-3xl relative overflow-hidden flex flex-col justify-between min-h-[220px]">
-                        <div class="absolute -right-16 -top-16 w-32 h-32 bg-amber-500/10 rounded-full blur-2xl"></div>
-
+                    <div class="flex flex-col gap-4 pb-6 border-b border-[var(--rule)]">
                         <div>
-                            <h1 class="text-3xl md:text-4xl font-extrabold tracking-tight font-display mb-3 text-white leading-tight">
+                            <h1 class="text-4xl md:text-5xl lg:text-6xl font-normal tracking-[-0.02em] font-display mb-3 text-[var(--linen)] leading-[1.06]">
                                 <%= movie.Title %>
                             </h1>
-                            <div class="flex flex-wrap items-center gap-2 text-xs mb-6">
-                                <span class="text-amber-300 font-bold bg-amber-500/15 border border-amber-500/25 px-3 py-1 rounded-full"><%= movie.Year %></span>
-                                <span class="text-slate-500">•</span>
-                                <span class="text-slate-300 font-semibold"><%= movie.Genre %></span>
+                            <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-slate-300 tabular-nums">
+                                <span class="text-[var(--projector)] font-semibold"><%= movie.Year %></span>
+                                <span class="text-slate-300"><%= movie.Genre %></span>
                                 <%
                                 let headerRuntime = "N/A";
                                 if (!isSeries && movie.Runtime && movie.Runtime !== "N/A") {
@@ -607,126 +946,184 @@
                                 }
                                 %>
                                 <% if (isSeries && movie.TV && movie.TV.averageRuntime.value) { %>
-                                    <span class="text-slate-500">•</span>
-                                    <span data-metric="episode-runtime" class="text-slate-300 font-medium bg-white/5 border border-white/10 px-2.5 py-1 rounded-full" title="via <%= movie.TV.averageRuntime.source %>; regular seasons, missing runtimes excluded">
+                                    <span data-metric="episode-runtime" class="text-slate-300" title="via <%= movie.TV.averageRuntime.source %>; regular seasons, missing runtimes excluded">
                                         Avg. episode runtime: ~<%= movie.TV.averageRuntime.value %> min / episode
                                     </span>
                                 <% } %>
                                 <% if (!isSeries && headerRuntime !== "N/A") { %>
-                                    <span class="text-slate-500">•</span>
-                                    <span class="text-slate-300 font-medium bg-white/5 border border-white/10 px-2.5 py-1 rounded-full flex items-center gap-1.5">
-                                        <i class="far fa-clock text-[10px] text-slate-400"></i>
+                                    <span class="text-slate-300 inline-flex items-center gap-1.5">
+                                        <i class="far fa-clock text-[11px] text-slate-400" aria-hidden="true"></i>
                                         <%= headerRuntime %>
                                     </span>
                                 <% } %>
                                 <% if (movie.Rated && movie.Rated !== "N/A") { %>
-                                    <span class="text-slate-500">•</span>
-                                    <span class="px-2.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-xs font-bold tracking-wide uppercase"><%= movie.Rated %></span>
+                                    <span class="px-2 py-0.5 rounded border border-[var(--rule)] text-slate-200 text-xs font-semibold"><%= movie.Rated %></span>
                                 <% } %>
                             </div>
                         </div>
 
-                        <div class="mt-2 border border-amber-500/20 bg-amber-500/[0.04] px-5 py-4 rounded-2xl relative max-w-3xl">
-                            <i class="fas fa-quote-left absolute -top-2 left-2 text-amber-500/20 text-3xl"></i>
-                            <p class="text-slate-200 text-sm sm:text-base leading-relaxed italic relative z-10 pl-2">
-                                <%= movie.Plot !== "N/A" ? movie.Plot : "No plot description available." %>
-                            </p>
-                        </div>
+                        <p class="text-[var(--linen)]/90 text-[15px] sm:text-base leading-[1.68] max-w-[62ch]">
+                            <%= movie.Plot !== "N/A" ? movie.Plot : "No plot description available." %>
+                        </p>
                     </div>
 
-                    <!-- Ratings & Reviews Dropdown Menu (Replaces Academy Awards Element) -->
-                    <div class="glass rounded-3xl border border-white/10 overflow-hidden animate-slide-up w-full">
+                    <!-- Sealed Ratings & Awards Drawer (Hidden by default) -->
+                    <div class="review-metrics-panel bg-[var(--velvet)] rounded-2xl border border-[var(--rule)] overflow-hidden w-full">
                         <!-- Dropdown Trigger Header -->
-                        <button type="button" onclick="toggleRatings()" id="toggleRatingsBtn" aria-expanded="false" aria-controls="ratingsSection"
-                            class="w-full p-5 flex items-center justify-between text-left hover:bg-white/5 transition duration-300 cursor-pointer group">
-                            <div class="flex items-center gap-3.5">
-                                <div class="w-11 h-11 shrink-0 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shadow-lg shadow-amber-500/5 group-hover:scale-105 transition duration-200">
-                                    <i class="fas fa-star text-base"></i>
-                                </div>
-                                <div>
-                                    <span class="text-xs text-amber-400/90 block uppercase font-bold tracking-wider mb-0.5">Aggregated Review Metrics</span>
-                                    <h3 class="text-sm md:text-base font-bold text-white flex items-center gap-2">
-                                        Ratings & Reviews
-                                    </h3>
-                                </div>
+                        <button type="button" id="toggleRatingsBtn" aria-expanded="false" aria-controls="ratingsSection"
+                            class="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-white/[0.03] transition duration-200 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--projector)]">
+                            <div class="flex items-center gap-3">
+                                <i class="fas fa-star text-sm text-[var(--projector)]" aria-hidden="true"></i>
+                                <h3 class="text-sm sm:text-base font-semibold text-[var(--linen)]">
+                                    Ratings &amp; awards
+                                </h3>
                             </div>
                             <div class="flex items-center gap-3">
-                                <span class="text-xs text-slate-400 font-semibold hidden sm:inline" id="toggleRatingsText">Show Ratings & Reviews</span>
-                                <div class="w-8 h-8 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-slate-400 group-hover:text-white transition">
-                                    <i id="toggleRatingsIcon" class="fas fa-chevron-down text-xs transition-transform duration-300"></i>
-                                </div>
+                                <span class="text-xs text-slate-400 hidden sm:inline" id="toggleRatingsText">Show ratings &amp; awards</span>
+                                <i id="toggleRatingsIcon" class="fas fa-chevron-down text-xs text-slate-400 group-hover:text-[var(--linen)] transition-transform duration-300" aria-hidden="true"></i>
                             </div>
                         </button>
 
                         <!-- Dedicated Review Details Dropdown Content (Hidden by default on page load) -->
-                        <div id="ratingsSection" class="hidden p-6 pt-2 space-y-6 border-t border-white/5" style="display: none;">
+                        <div id="ratingsSection" class="hidden p-6 pt-3 space-y-6 border-t border-[var(--rule)]" style="display: none;">
                             <div>
+                                <% if (isSeries) { %>
+                                    <div class="tv-rating-heading">
+                                        <h4>Series ratings</h4>
+                                        <p>Critic and viewer scores, with each source's original scale.</p>
+                                    </div>
+                                <% } else { %>
                                 <div class="flex items-center justify-between mb-4">
-                                    <h4 class="text-xs font-bold tracking-wider text-slate-300 uppercase">Visual Ratings Engine</h4>
-                                    <span class="text-[11px] text-slate-400 font-semibold">Aggregated Scores</span>
+                                    <h4 class="text-sm font-semibold text-[var(--linen)]">Critic and viewer scores</h4>
+                                    <span class="text-xs text-slate-400">Original scales</span>
                                 </div>
+                                <% } %>
 
                                 <% const scores = movie.Scores || [
                                     { label: 'IMDb', value: parseFloat(movie.imdbRating), max: 10, source: 'OMDb' },
                                     ...(movie.Ratings || []).filter(r => r.Source !== 'Internet Movie Database').map(r => ({ label: r.Source === 'Rotten Tomatoes' ? 'Tomatometer' : r.Source, value: parseFloat(r.Value), max: 100, source: 'OMDb' })),
                                     { label: 'TMDB', value: movie.tmdbRating, max: 10, source: 'TMDB' }
                                 ].filter(r => Number.isFinite(Number(r.value)) && Number(r.value) > 0); %>
-                                <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3.5">
+                                <div class="<%= isSeries ? 'tv-rating-grid' : 'grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3.5' %>">
                                     <% // TV rings use the rating brand's logo color, not its upstream provider's color.
                                        // TMDB uses its bright blue logo accent to stay visible on the dark ring track.
                                        const tvRatingColors = { IMDb: '#f5c518', Tomatometer: '#fa320a', 'Rotten Tomatoes': '#fa320a', Metacritic: '#ffcc33', TMDB: '#01b4e4', TVMaze: '#3c948b' };
+                                       const ratingLogos = {
+                                           IMDb: { file: 'imdb.svg', width: 24 },
+                                           Metacritic: { file: 'metacritic.svg', width: 24 },
+                                           TMDB: { file: 'tmdb.svg', width: 64 },
+                                           TVMaze: { file: 'tvmaze.png', width: 76 }
+                                       };
                                        scores.forEach(score => {
                                            const percent = Math.min(100, Math.round(score.value / score.max * 100));
+                                           const isRTCritic = score.label === 'Tomatometer' || score.label === 'Rotten Tomatoes';
+                                           const isFreshCritic = score.value / score.max >= .6;
+                                           // OMDb supplies the critic percentage, not audience scores or certification.
+                                           const logo = isRTCritic
+                                               ? { file: isFreshCritic ? 'rt-critic-fresh.svg' : 'rt-critic-rotten.svg', width: 24, alt: 'Rotten Tomatoes critics: ' + (isFreshCritic ? 'Fresh' : 'Rotten') }
+                                               : (Object.hasOwn(ratingLogos, score.label) ? ratingLogos[score.label] : null);
                                            const movieRingColor = score.label === 'IMDb' ? '#f5c518' : score.label === 'Tomatometer' ? '#f84a25' : score.label === 'Metacritic' ? '#66cc33' : '#f59e0b';
-                                           const ringColor = isSeries ? (tvRatingColors[score.label] || '#94a3b8') : movieRingColor; %>
-                                        <div class="bg-slate-950/40 p-3.5 rounded-2xl border border-white/5 flex flex-col items-center text-center" title="via <%= score.source %>">
-                                            <span class="text-[11px] text-slate-300 uppercase font-bold mb-2"><%= score.label %></span>
-                                            <div class="relative w-14 h-14 flex items-center justify-center">
+                                           const ringColor = score.label === 'TMDB' ? '#01b4e4' : (isSeries ? (tvRatingColors[score.label] || '#94a3b8') : movieRingColor); %>
+                                        <div class="<%= isSeries ? 'tv-rating-card' : 'bg-slate-950/40 p-3.5 rounded-2xl border border-white/5 flex flex-col items-center text-center' %>" role="group" aria-label="<%= score.label %>: <%= score.value %> out of <%= score.max %>" title="via <%= score.source %>">
+                                            <div class="rating-source-mark">
+                                                <% if (logo) { %>
+                                                    <img class="rating-source-logo" data-rating-logo src="/images/ratings/<%= logo.file %>" alt="<%= logo.alt || score.label %>" title="<%= logo.alt || score.label %>" width="<%= logo.width %>" height="24" loading="lazy" decoding="async">
+                                                    <span hidden class="text-[11px] text-slate-300 font-bold"><%= score.label %></span>
+                                                <% } else { %>
+                                                    <span class="text-[11px] text-slate-300 font-bold"><%= score.label %></span>
+                                                <% } %>
+                                                <% if (isRTCritic && !isSeries) { %><span class="ml-1.5 text-[11px] text-slate-300 font-semibold">Critics</span><% } %>
+                                            </div>
+                                            <div class="<%= isSeries ? 'tv-rating-ring' : 'relative w-14 h-14 flex items-center justify-center' %>">
                                                 <svg class="w-full h-full circle-progress" viewBox="0 0 36 36" aria-hidden="true">
                                                     <circle cx="18" cy="18" r="15.9155" stroke-width="3" stroke="#1e293b" fill="none"/>
                                                     <circle cx="18" cy="18" r="15.9155" pathLength="100" stroke-dasharray="<%= percent %> 100" stroke-width="3" stroke-linecap="round" stroke="<%= ringColor %>" fill="none"/>
                                                 </svg>
-                                                <span class="absolute text-xs font-black text-white"><%= score.value %><span class="block text-[11px] text-slate-300">/<%= score.max %></span></span>
+                                                <% if (isSeries) { %>
+                                                    <span class="tv-rating-value"><%= score.value %><small>/<%= score.max %></small></span>
+                                                <% } else { %><span class="absolute text-xs font-black text-white"><%= score.value %><span class="block text-[11px] text-slate-300">/<%= score.max %></span></span><% } %>
                                             </div>
+                                            <% if (isSeries) { %>
+                                                <p class="tv-rating-source"><%= isRTCritic || score.label === 'Metacritic' ? 'Critic score' : ['IMDb', 'TMDB', 'TVMaze'].includes(score.label) ? 'Viewer score' : 'Rating' %><small>via <%= score.source %></small></p>
+                                                <% if (score.votes) { %><span class="tv-rating-votes"><%= typeof score.votes === 'number' ? score.votes.toLocaleString('en-US') : score.votes %> votes</span><% } %>
+                                            <% } else { %>
                                             <% if (score.votes) { %><span class="text-[11px] text-slate-400 mt-2"><%= score.votes %> votes</span><% } %>
                                             <span class="text-[11px] text-slate-400 mt-1">via <%= score.source %></span>
+                                            <% } %>
                                         </div>
                                     <% }) %>
                                 </div>
+                                <% if (isSeries && !scores.length) { %><p class="tv-rating-empty">No ratings are available for this series yet.</p><% } %>
                             </div>
 
-                            <% const wins = (movie.Oscars || []).filter(a => a.won);
-                               const nominations = (movie.Oscars || []).filter(a => !a.won);
-                               const awardGroups = [];
-                               if (isSeries && movie.Emmys && (movie.Emmys.wins || movie.Emmys.nominations)) awardGroups.push({ name: 'Primetime Emmys', emmy: true, ...movie.Emmys });
-                               if (wins.length || nominations.length) awardGroups.push({ name: 'Academy Awards (Oscars)', wins: wins.length, nominations: nominations.length, source: 'Local Oscar records', categories: [], winCategories: wins.map(a => a.category), nominationCategories: nominations.map(a => a.category) });
-                            %>
-                            <% awardGroups.forEach(group => { %>
-                                <section class="pt-4 border-t border-white/5" aria-label="<%= group.name %>">
-                                    <h4 class="text-xs font-bold uppercase tracking-wider award-text mb-3"><%= group.name %></h4>
-                                    <div class="award-card rounded-2xl p-4 flex items-start gap-4">
-                                        <div class="award-text shrink-0 mt-1" aria-hidden="true">
-                                            <% if (group.emmy) { %>
-                                                <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="8" width="24" height="17" rx="3"/><path d="m11 3 5 5 5-5M11 29h10"/><path d="m16 12 1.2 3.5H21l-3 2.2 1.2 3.6-3.2-2.2-3.2 2.2 1.2-3.6-3-2.2h3.8z"/></svg>
-                                            <% } else { %><i class="fas fa-trophy text-2xl"></i><% } %>
-                                        </div>
-                                        <div class="min-w-0 flex-1">
-                                            <% if (group.wins) { %>
-                                                <h5 class="text-sm font-bold award-text"><%= group.recorded ? 'Recorded wins:' : 'Won' %> <%= group.wins %> <%= group.emmy ? (group.wins === 1 ? 'Primetime Emmy' : 'Primetime Emmys') : (group.wins === 1 ? 'Oscar' : 'Oscars') %></h5>
-                                                <% if (group.winCategories && group.winCategories.length) { %><p class="text-xs award-text mt-1">Won for: <%= group.winCategories.join(', ') %></p><% } %>
+                            <% const awardCards = awardPresentations(movie); %>
+                            <% if (awardCards.length) { %>
+                                <svg class="award-glyph-definitions" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><defs>
+                                    <symbol id="award-glyph-film" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="7" r="1.5"/><circle cx="7.5" cy="13" r="1.5"/><circle cx="16.5" cy="13" r="1.5"/><circle cx="12" cy="17" r="1.5"/><path d="M18 19h4"/></symbol>
+                                    <symbol id="award-glyph-show" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="m8 2 4 4 4-4M8 23h8"/></symbol>
+                                    <symbol id="award-glyph-people" viewBox="0 0 24 24"><circle cx="9" cy="7" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6M18 13a5 5 0 0 1 3 5v3"/></symbol>
+                                    <symbol id="award-glyph-trophy" viewBox="0 0 24 24"><path d="M8 3h8v7a4 4 0 0 1-8 0V3ZM8 5H4v3a4 4 0 0 0 4 4M16 5h4v3a4 4 0 0 1-4 4M12 14v5M8 21h8"/></symbol>
+                                </defs></svg>
+                            <% } %>
+                            <% awardCards.forEach(card => { %>
+                                <section class="award-card" aria-label="<%= card.name %>" data-award-body="<%= card.emmy ? 'emmys' : 'oscars' %>">
+                                    <header class="award-header">
+                                        <div class="award-emblem" aria-hidden="true">
+                                            <% if (card.emmy) { %>
+                                                <svg width="36" height="46" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="8" width="24" height="17" rx="3"/><path d="m11 3 5 5 5-5M11 29h10"/><path d="m16 12 1.2 3.5H21l-3 2.2 1.2 3.6-3.2-2.2-3.2 2.2 1.2-3.6-3-2.2h3.8z"/></svg>
+                                            <% } else { %>
+                                                <img class="oscar-statuette" src="/images/awards/oscar-statuette.png" alt="" width="36" height="92" decoding="async">
                                             <% } %>
-                                            <% if (group.nominations) { %>
-                                                <div class="<%= group.wins ? 'mt-2.5 pt-2.5 border-t border-white/10' : '' %>">
-                                                    <h5 class="text-sm font-bold award-text"><%= group.recorded ? 'Recorded nominations:' : 'Nominated for' %> <%= group.nominations %> <%= group.emmy ? (group.nominations === 1 ? 'Primetime Emmy' : 'Primetime Emmys') : (group.nominations === 1 ? 'Oscar' : 'Oscars') %></h5>
-                                                    <% if (group.nominationCategories && group.nominationCategories.length) { %><p class="text-xs award-text mt-1">Nominated for: <%= group.nominationCategories.join(', ') %></p><% } %>
-                                                </div>
-                                            <% } %>
-                                            <% if (group.categories && group.categories.length) { %><p class="text-xs award-text mt-2"><%= group.categories.join('; ') %></p><% } %>
-                                            <p class="text-[11px] award-text mt-2">via <%= group.source %><%= group.recorded ? ' · recorded honors, incomplete coverage' : '' %></p>
                                         </div>
-                                    </div>
+                                        <div class="award-header-copy">
+                                            <h4 class="award-body-name"><%= card.name %></h4>
+                                            <p class="award-summary"><%= card.summary %></p>
+                                            <% if (card.meta) { %><p class="award-meta"><%= card.meta %></p><% } %>
+                                            <% if (card.accessible) { %><span class="sr-only"><%= card.accessible %></span><% } %>
+                                        </div>
+                                    </header>
+                                    <% card.sections.forEach(section => {
+                                        const sectionId = card.id + '-' + section.kind;
+                                        const status = section.kind === 'wins' ? 'Won' : section.kind === 'nominations' ? 'Nominated' : 'Recorded'; %>
+                                        <section class="award-section award-section--<%= section.kind %>" aria-labelledby="<%= sectionId %>-heading">
+                                            <h5 class="award-section-heading" id="<%= sectionId %>-heading"><%= section.heading %><% if (section.count !== null) { %><span class="award-section-count"><%= section.count %></span><% } %></h5>
+                                            <% section.slots.forEach(slot => {
+                                                const listId = sectionId + '-' + slot.kind;
+                                                const collapse = slot.kind === 'people' && section.kind !== 'wins' && slot.rows.length > AWARD_COLLAPSE_LIMIT;
+                                                const glyph = slot.kind === 'people' ? 'people' : card.emmy ? 'show' : 'film'; %>
+                                                <section class="award-slot award-slot--<%= slot.kind %>" aria-labelledby="<%= listId %>-heading">
+                                                    <h6 class="award-slot-heading" id="<%= listId %>-heading"><svg class="award-slot-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#award-glyph-<%= glyph %>"/></svg><%= slot.label %></h6>
+                                                    <ul class="<%= slot.kind === 'film' ? 'award-film-list' + (section.kind !== 'wins' ? ' award-film-list--chips' : '') : 'award-list' %>" id="<%= listId %>" aria-label="<%= (card.emmy ? 'Emmy' : 'Oscar') + ' ' + (section.kind === 'wins' ? 'wins' : section.kind === 'nominations' ? 'nominations' : 'recorded categories') + (slot.kind === 'film' ? ': ' + slot.label : '') %>">
+                                                        <% slot.rows.forEach((row, index) => { %>
+                                                            <% if (slot.kind === 'film') { %>
+                                                                <li class="<%= section.kind === 'wins' ? 'award-film-band' : 'award-film-chip' %>" aria-label="<%= status + ': ' + row.label %>">
+                                                                    <% if (section.kind !== 'wins' || card.emmy) { %><svg class="award-film-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#award-glyph-<%= glyph %>"/></svg><% } %>
+                                                                    <span class="award-film-label"><%= row.label %></span>
+                                                                    <% if (section.kind === 'wins') { %><span class="award-film-status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#award-glyph-trophy"/></svg>Won</span><% } %>
+                                                                </li>
+                                                            <% } else { %>
+                                                                <li class="award-row<%= row.values.length ? ' award-row--valued' + (row.values.length >= 3 ? ' award-row--many' : '') : '' %>" aria-label="<%= status + ': ' + row.label + (row.values.length ? ', ' + row.values.join(', ') : '') %>"<% if (collapse && index >= AWARD_COLLAPSE_LIMIT) { %> hidden data-award-overflow<% } %>>
+                                                                    <div class="award-category"><span><%= row.label %></span><% if (section.kind === 'wins') { %><span class="sr-only"><%= 'Won: ' + row.label + (row.values.length ? ', ' + row.values.join(', ') : '') %></span><% } %></div>
+                                                                    <% if (row.values.length) { %>
+                                                                        <ul class="award-names" aria-label="<%= row.song ? 'Song titles' : 'Nominees' %>">
+                                                                            <% row.values.forEach(value => { %><li class="award-name-item"><span class="award-person"><% if (row.song) { %><em>“<%= value %>”</em><% } else { %><%= value %><% } %></span></li><% }) %>
+                                                                        </ul>
+                                                                    <% } %>
+                                                                </li>
+                                                            <% } %>
+                                                        <% }) %>
+                                                    </ul>
+                                                    <% if (collapse) { %><button type="button" class="award-expand" data-award-toggle data-award-count="<%= slot.rows.length %>" aria-expanded="false" aria-controls="<%= listId %>">Show all <%= slot.rows.length %> categories</button><% } %>
+                                                </section>
+                                            <% }) %>
+                                        </section>
+                                    <% }) %>
+                                    <footer class="award-footer">
+                                        <p>via <%= card.source %></p>
+                                        <% if (!card.emmy) { %><p>Oscar statuette ©A.M.P.A.S.®</p><% } %>
+                                    </footer>
                                 </section>
-                            <% }) %>
+                            <% }); %>
                             <% if (!isSeries && hasValue(movie.Awards)) { %><p class="text-xs text-slate-300 pt-4 border-t border-white/5"><%= movie.Awards %></p><% } %>
                         </div>
                     </div>
@@ -735,7 +1132,7 @@
                     <div class="glass rounded-3xl overflow-hidden flex flex-col flex-1">
                         <!-- Navigation Headers -->
                         <div role="tablist" aria-label="Movie Details Tabs" class="flex border-b border-white/5 bg-slate-900/30 p-2 gap-1 overflow-x-auto no-scrollbar">
-                            <button type="button" onclick="switchTab('castTab')" id="btn-castTab" role="tab" aria-selected="true" aria-controls="castTab" class="tab-btn flex-1 py-3 px-3 sm:px-4 text-xs font-bold rounded-2xl transition duration-300 text-amber-300 bg-amber-500/15 border border-amber-500/30 whitespace-nowrap cursor-pointer">
+                            <button type="button" id="btn-castTab" role="tab" aria-selected="true" aria-controls="castTab" class="tab-btn flex-1 py-3 px-3 sm:px-4 text-xs font-bold rounded-2xl transition duration-300 text-amber-300 bg-amber-500/15 border border-amber-500/30 whitespace-nowrap cursor-pointer">
                                 <i class="fas fa-users mr-1.5 hidden sm:inline-block"></i> Cast & Crew
                             </button>
                             <% if (isSeries) { %>
@@ -743,7 +1140,7 @@
                                     <i class="fas fa-list mr-1.5 hidden sm:inline-block" aria-hidden="true"></i> Episodes<span class="hidden sm:inline"> & Seasons</span>
                                 </button>
                             <% } %>
-                            <button type="button" tabindex="-1" onclick="switchTab('metaTab')" id="btn-metaTab" role="tab" aria-selected="false" aria-controls="metaTab" class="tab-btn flex-1 py-3 px-3 sm:px-4 text-xs font-semibold rounded-2xl transition duration-300 text-slate-400 hover:text-white hover:bg-white/5 whitespace-nowrap cursor-pointer">
+                            <button type="button" tabindex="-1" id="btn-metaTab" role="tab" aria-selected="false" aria-controls="metaTab" class="tab-btn flex-1 py-3 px-3 sm:px-4 text-xs font-semibold rounded-2xl transition duration-300 text-slate-400 hover:text-white hover:bg-white/5 whitespace-nowrap cursor-pointer">
                                 <i class="fas fa-info-circle mr-1.5 hidden sm:inline-block"></i> Specifications
                             </button>
                         </div>
@@ -754,28 +1151,28 @@
                             <!-- Panel 1: Cast & Crew -->
                             <div id="castTab" role="tabpanel" aria-labelledby="btn-castTab" tabindex="0" class="tab-content block space-y-6">
                                 <div class="grid grid-cols-1 gap-4">
-                                    <% if (!isSeries || hasValue(movie.Director)) { %><div class="bg-slate-950/30 border border-white/5 rounded-2xl p-5 sm:p-6 min-w-0"><h4 class="text-xs uppercase tracking-wider text-slate-400 font-bold mb-3">Director</h4>
-                                        <p class="text-base font-bold text-white leading-relaxed break-words">
+                                    <% if (!isSeries || hasValue(movie.Director)) { %><div class="py-3 border-b border-[var(--rule)] min-w-0"><h4 class="text-xs text-slate-400 font-medium mb-1">Director</h4>
+                                        <p class="text-sm sm:text-base font-semibold text-[var(--linen)] leading-relaxed break-words">
                                             <%= movie.Director !== "N/A" ? movie.Director : "Unknown" %>
                                         </p>
                                     </div><% } %>
-                                    <% if (!isSeries || hasValue(movie.Writer)) { %><div class="bg-slate-950/30 border border-white/5 rounded-2xl p-5 sm:p-6 min-w-0"><h4 class="text-xs uppercase tracking-wider text-slate-400 font-bold mb-3">Writer</h4>
-                                        <p class="text-base font-bold text-white leading-relaxed break-words" title="<%= movie.Writer %>">
+                                    <% if (!isSeries || hasValue(movie.Writer)) { %><div class="py-3 border-b border-[var(--rule)] min-w-0"><h4 class="text-xs text-slate-400 font-medium mb-1">Writer</h4>
+                                        <p class="text-sm sm:text-base font-semibold text-[var(--linen)] leading-relaxed break-words" title="<%= movie.Writer %>">
                                             <%= movie.Writer !== "N/A" ? movie.Writer : "Unknown" %>
                                         </p>
                                     </div><% } %>
                                 </div>
 
                                 <div>
-                                    <h4 class="text-xs font-bold uppercase tracking-wider text-slate-300 mb-4">Top Cast Details</h4>
-                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                    <h4 class="text-xs font-semibold text-slate-400 mb-3">Cast</h4>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
                                         <% if (movie.DetailedCast && movie.DetailedCast.length > 0) {
                                             movie.DetailedCast.forEach(actor => {
                                         %>
-                                            <div class="bg-slate-950/20 rounded-2xl border border-white/5 p-3 flex items-center gap-3.5 hover:bg-slate-900/40 hover:border-white/10 transition duration-300 group">
+                                            <div class="py-2.5 border-b border-[var(--rule)] flex items-center gap-3.5 group">
                                                 <% if (actor.image || actor.profile_path) { %>
                                                     <div class="w-12 h-12 shrink-0 rounded-full overflow-hidden bg-slate-800 border-2 border-white/5 group-hover:border-amber-500/50 transition duration-300">
-                                                        <img src="<%= actor.image || ('https://image.tmdb.org/t/p/w185' + actor.profile_path) %>" alt="<%= actor.name %>" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');" class="w-full h-full object-cover">
+                                                        <img src="<%= actor.image || ('https://image.tmdb.org/t/p/w185' + actor.profile_path) %>" alt="<%= actor.name %>" data-img-fallback class="w-full h-full object-cover">
                                                         <div class="hidden w-full h-full bg-amber-500/10 flex items-center justify-center text-amber-300 font-bold text-sm">
                                                             <%= actor.name.split(' ').map(n=>n[0]).join('').slice(0, 2).toUpperCase() %>
                                                         </div>
@@ -795,8 +1192,8 @@
                                             if (fallbackActors.length > 0) {
                                                 fallbackActors.forEach(actor => {
                                         %>
-                                                <div class="bg-slate-950/20 rounded-2xl border border-white/5 p-3 flex items-center gap-3.5 hover:bg-slate-900/40 hover:border-white/10 transition duration-300 group">
-                                                    <div class="w-12 h-12 shrink-0 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-300 font-bold text-sm">
+                                                <div class="py-2.5 border-b border-[var(--rule)] flex items-center gap-3.5 group">
+                                                    <div class="w-11 h-11 shrink-0 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-300 font-semibold text-xs">
                                                         <%= actor.split(' ').map(n=>n[0]).join('').slice(0, 2).toUpperCase() %>
                                                     </div>
                                                     <div class="min-w-0 flex-1">
@@ -812,18 +1209,29 @@
                             </div>
 
                             <% if (isSeries) { %>
-                                <div id="episodesTab" role="tabpanel" aria-labelledby="btn-episodesTab" tabindex="0" class="tab-content hidden space-y-5" data-imdb-id="<%= movie.imdbID %>">
-                                    <h4 class="text-base font-bold text-white">Episode guide</h4>
-                                    <p class="text-xs text-slate-400">Regular seasons start at Season 1. Specials are excluded from watch time.</p>
-                                    <div id="seasonControls"></div>
-                                    <div id="episodeContent" aria-live="polite" aria-busy="false"></div>
-                                    <script id="seriesSeasonData" type="application/json"><%- JSON.stringify(movie.TV ? movie.TV.seasons : []).replace(/</g, '\u003c') %></script>
+                                <div id="episodesTab" role="tabpanel" aria-labelledby="btn-episodesTab" tabindex="0" class="tab-content hidden" data-imdb-id="<%= movie.imdbID %>">
+                                    <header class="episode-guide-header">
+                                        <h4>Seasons &amp; episodes</h4>
+                                        <p>Explore the series at your own pace. Open an episode to read its synopsis.</p>
+                                    </header>
+                                    <div class="guide-toolbar">
+                                        <div id="seasonControls"></div>
+                                        <label class="guide-toggle"><input id="guideShowRatings" type="checkbox"> Show ratings</label>
+                                    </div>
+                                    <div id="seasonOverview" class="guide-overview" hidden>
+                                        <h5 id="seasonHeading"></h5>
+                                        <p id="seasonSummary" class="guide-season-meta"></p>
+                                        <div id="seasonRating" class="episode-score guide-season-score"></div>
+                                    </div>
+                                    <p id="guideStatus" class="sr-only" role="status" aria-live="polite"></p>
+                                    <div id="episodeContent" role="region" aria-label="Episodes" aria-busy="false"></div>
+                                    <script id="seriesSeasonData" type="application/json" nonce="<%= typeof cspNonce !== 'undefined' ? cspNonce : '' %>"><%- JSON.stringify(movie.TV ? movie.TV.seasons : []).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029') %></script>
                                 </div>
                             <% } %>
-                            <!-- Panel 3: Technical Spec Details -->
-                            <div id="metaTab" role="tabpanel" aria-labelledby="btn-metaTab" tabindex="0" class="tab-content hidden space-y-4">
-                                <h4 class="text-xs font-bold uppercase tracking-wider text-slate-300 mb-4">Specifications & Metadata</h4>
-                                <div class="bg-slate-950/20 border border-white/5 rounded-2xl overflow-hidden">
+                            <!-- Panel 3: Production Details -->
+                            <div id="metaTab" role="tabpanel" aria-labelledby="btn-metaTab" tabindex="0" class="tab-content hidden space-y-3">
+                                <h4 class="text-xs font-semibold text-slate-400 mb-2">Production details</h4>
+                                <div class="overflow-hidden border-t border-[var(--rule)]">
                                     <table class="w-full text-xs text-left">
                                         <tbody>
                                             <% const specificationRows = [
@@ -832,7 +1240,7 @@
                                                 ...(isSeries && movie.Metrics ? [ ['Status', movie.Metrics.status.value, movie.Metrics.status.source], ['First aired', movie.Metrics.firstAirDate.value, movie.Metrics.firstAirDate.source], ['Last aired', movie.Metrics.lastAirDate.value, movie.Metrics.lastAirDate.source] ] : [])
                                             ].filter(row => hasValue(row[1]));
                                             specificationRows.forEach(row => { %>
-                                                <tr class="border-b border-white/5 last:border-0"><th class="px-5 py-3.5 text-slate-300 font-semibold w-1/3"><%= row[0] %></th><td class="px-5 py-3.5 text-white font-semibold" title="via <%= row[2] %>"><%= row[1] %></td></tr>
+                                                <tr class="border-b border-[var(--rule)]"><th class="py-3 pr-4 text-slate-400 font-medium w-1/3"><%= row[0] %></th><td class="py-3 text-[var(--linen)] font-semibold tabular-nums" title="via <%= row[2] %>"><%= row[1] %></td></tr>
                                             <% }) %>
                                         </tbody>
                                     </table>
@@ -857,13 +1265,59 @@
             <div class="flex gap-4">
                 <a href="/" class="hover:text-amber-400 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded">Home</a>
                 <span class="text-slate-800">|</span>
-                <button type="button" onclick="toggleStats()" id="footerLogsBtn" class="hover:text-amber-400 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded">Search History</button>
+                <button type="button" id="footerLogsBtn" class="hover:text-amber-400 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded">Search History</button>
             </div>
         </div>
     </footer>
 
     <!-- Client-Side Logic Scripts -->
-    <script>
+    <script nonce="<%= typeof cspNonce !== 'undefined' ? cspNonce : '' %>">
+        document.addEventListener('DOMContentLoaded', () => {
+            document.querySelectorAll('[data-award-toggle]').forEach(button => {
+                button.addEventListener('click', () => {
+                    const list = document.getElementById(button.getAttribute('aria-controls'));
+                    if (!list) return;
+                    const expanded = button.getAttribute('aria-expanded') !== 'true';
+                    list.querySelectorAll('[data-award-overflow]').forEach(row => { row.hidden = !expanded; });
+                    button.setAttribute('aria-expanded', String(expanded));
+                    button.textContent = expanded ? 'Show fewer categories' : 'Show all ' + button.dataset.awardCount + ' categories';
+                });
+            });
+        });
+
+        // Reuse the successfully displayed poster, including any provider fallback.
+        // A blurred image avoids canvas/CORS restrictions and adds no palette API calls.
+        function initializePosterAmbience() {
+            const poster = document.getElementById('detailPoster');
+            const ambience = document.getElementById('posterAmbience');
+            const image = document.getElementById('posterAmbienceImage');
+            if (!poster || !ambience || !image) return;
+            image.addEventListener('load', () => ambience.classList.add('is-ready'));
+            image.addEventListener('error', () => ambience.classList.remove('is-ready'));
+            const synchronize = () => {
+                if (poster.naturalWidth > 0 && poster.style.display !== 'none') {
+                    image.src = poster.currentSrc || poster.src;
+                    if (image.complete && image.naturalWidth > 0) ambience.classList.add('is-ready');
+                }
+            };
+            poster.addEventListener('load', synchronize);
+            poster.addEventListener('error', () => ambience.classList.remove('is-ready'));
+            if (poster.complete) synchronize();
+        }
+        document.addEventListener('DOMContentLoaded', initializePosterAmbience);
+
+        // Event listeners also work when CSP blocks inline event-handler attributes.
+        document.addEventListener('DOMContentLoaded', () => {
+            document.querySelectorAll('[data-rating-logo]').forEach(image => {
+                const showLabel = () => {
+                    image.style.display = 'none';
+                    image.nextElementSibling.hidden = false;
+                };
+                image.addEventListener('error', showLabel);
+                if (image.complete && image.naturalWidth === 0) showLabel();
+            });
+        });
+
         function handlePosterError(img) {
             let sources = [];
             try { sources = JSON.parse(img.dataset.posterSources || '[]'); } catch {}
@@ -874,11 +1328,12 @@
             img.nextElementSibling.classList.remove('hidden');
         }
 
-        // Season data is requested only when the guide opens. Server-side runtime
-        // aggregation may already have warmed these same cached season responses.
+        // Fetch only the selected season. Completed responses are reused on return.
         let guideInitialized = false;
         let guideGeneration = 0;
         let guideSeasons = [];
+        let guideActiveSeason = null;
+        let guideController = null;
         const guideResponses = new Map();
         function guideElement(tag, className, content) {
             const el = document.createElement(tag);
@@ -886,8 +1341,14 @@
             if (content !== undefined) el.textContent = String(content);
             return el;
         }
-        async function guideJSON(url) {
-            const controller = new AbortController();
+        function guideSeasonLabel(number) { return number === 0 ? 'Specials' : 'Season ' + number; }
+        function guideDate(value) {
+            if (!value) return '';
+            const date = new Date(value);
+            return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(date) : '';
+        }
+        function guideAnnounce(message) { document.getElementById('guideStatus').textContent = message; }
+        async function guideJSON(url, controller = new AbortController()) {
             const timeout = setTimeout(() => controller.abort(), 15000);
             try {
                 const response = await fetch(url, { signal: controller.signal });
@@ -895,142 +1356,172 @@
                 return await response.json();
             } finally { clearTimeout(timeout); }
         }
-        function guideMessage(message, retry) {
+        function guideMessage(title, description, retry) {
             const area = document.getElementById('episodeContent');
-            area.replaceChildren(guideElement('p', 'text-sm text-slate-300 py-4', message));
-            area.setAttribute('aria-busy', 'false');
+            const state = guideElement('div', 'guide-state');
+            state.append(guideElement('h6', '', title), guideElement('p', '', description));
             if (retry) {
-                const button = guideElement('button', 'px-4 py-2 rounded-xl bg-amber-500/20 text-amber-200 text-sm font-bold focus-visible:ring-2 focus-visible:ring-amber-400', 'Retry');
-                button.type = 'button'; button.addEventListener('click', retry); area.append(button);
+                const button = guideElement('button', 'guide-button', 'Try again');
+                button.type = 'button'; button.addEventListener('click', retry); state.append(button);
             }
+            area.replaceChildren(state); area.setAttribute('aria-busy', 'false');
+            guideAnnounce(title);
         }
         function guideLoading() {
             const area = document.getElementById('episodeContent');
-            area.setAttribute('aria-busy', 'true');
-            area.replaceChildren(guideElement('p', 'text-xs text-slate-400', 'Loading episodes…'));
+            area.setAttribute('aria-busy', 'true'); area.replaceChildren();
+            guideAnnounce('Loading ' + (guideActiveSeason === null ? 'seasons' : guideSeasonLabel(guideActiveSeason).toLowerCase()) + '.');
             for (let i = 0; i < 3; i++) {
-                const row = guideElement('div', 'episode-skeleton flex gap-4 py-5 border-b border-white/5');
+                const row = guideElement('div', 'guide-skeleton-row episode-skeleton');
                 row.setAttribute('aria-hidden', 'true');
-                row.append(guideElement('div', 'w-24 h-16 rounded-xl bg-slate-800 shrink-0'), guideElement('div', 'h-16 w-full rounded-xl bg-slate-800/60'));
-                area.append(row);
+                row.append(guideElement('div', 'guide-skeleton-image'), guideElement('div', 'guide-skeleton-copy')); area.append(row);
             }
         }
         async function initEpisodeGuide(force = false) {
             if (guideInitialized && !force) return;
             const panel = document.getElementById('episodesTab');
             if (!panel) return;
-            guideInitialized = true;
-            guideLoading();
+            guideInitialized = true; guideLoading();
             try {
                 const embedded = JSON.parse(document.getElementById('seriesSeasonData').textContent);
-                const data = embedded.length && !force ? { seasons: embedded } : await guideJSON('/api/title/' + encodeURIComponent(panel.dataset.imdbId) + '/seasons');
-                guideSeasons = data.seasons;
-                if (!guideSeasons.length) { guideMessage('No seasons are listed for this title.'); return; }
+                const data = Array.isArray(embedded) && embedded.length && !force ? { seasons: embedded } : await guideJSON('/api/title/' + encodeURIComponent(panel.dataset.imdbId) + '/seasons');
+                if (!Array.isArray(data.seasons)) throw new Error('Invalid seasons');
+                guideSeasons = data.seasons.filter(s => Number.isInteger(s.number) && s.number >= 0).sort((a, b) => (a.number === 0 ? Infinity : a.number) - (b.number === 0 ? Infinity : b.number));
+                if (!guideSeasons.length) { guideMessage('No seasons listed yet', 'Season information is not available for this title. Please check back later.'); return; }
                 renderSeasonControls();
-                const first = guideSeasons.find(s => s.number === 1) || guideSeasons.find(s => s.number > 0) || guideSeasons[0];
-                loadGuideSeason(first.number);
-            } catch { guideMessage("Couldn't load seasons for this show.", () => initEpisodeGuide(true)); }
+                await loadGuideSeason((guideSeasons.find(s => s.number === 1) || guideSeasons[0]).number);
+            } catch { guideMessage('Seasons could not be loaded', 'The episode provider is unavailable. Try again to load this series.', () => initEpisodeGuide(true)); }
         }
         function renderSeasonControls() {
             const controls = document.getElementById('seasonControls');
-            controls.replaceChildren();
-            const regular = guideSeasons.filter(s => s.number > 0);
-            const labelFor = season => season.number === 0 ? 'Specials' : 'Season ' + season.number;
-            if (regular.length > 10) {
-                const label = guideElement('label', 'text-xs text-slate-300 block mb-2', 'Choose a season');
-                label.htmlFor = 'seasonSelect'; controls.append(label);
-                const select = guideElement('select', 'w-full sm:w-auto bg-slate-900 border border-white/10 text-sm rounded-xl px-4 py-3 focus-visible:ring-2 focus-visible:ring-amber-400');
-                select.id = 'seasonSelect';
-                regular.forEach(season => { const option = guideElement('option', '', labelFor(season)); option.value = season.number; select.append(option); });
-                select.addEventListener('change', () => loadGuideSeason(Number(select.value)));
-                controls.append(select);
-            } else {
-                const list = guideElement('div', 'flex gap-2 flex-wrap');
-                list.setAttribute('role', 'tablist'); list.setAttribute('aria-label', 'Seasons');
-                regular.forEach((season, index) => {
-                    const button = seasonButton(season, labelFor(season));
-                    button.setAttribute('role', 'tab'); button.setAttribute('aria-selected', 'false'); button.tabIndex = index === 0 ? 0 : -1;
-                    button.addEventListener('keydown', event => {
-                        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-                        event.preventDefault();
-                        const next = event.key === 'Home' ? 0 : event.key === 'End' ? regular.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + regular.length) % regular.length;
-                        document.getElementById('season-' + regular[next].number).focus(); loadGuideSeason(regular[next].number);
-                    });
-                    list.append(button);
-                });
-                controls.append(list);
-            }
-            const specials = guideSeasons.find(s => s.number === 0);
-            if (specials) {
-                const separate = guideElement('div', 'mt-3 pt-3 border-t border-white/5');
-                separate.append(seasonButton(specials, 'Specials')); controls.append(separate);
-            }
+            const label = guideElement('label', 'guide-season-label', 'Choose a season'); label.htmlFor = 'seasonSelect';
+            const navigation = guideElement('div', 'guide-season-navigation');
+            const select = guideElement('select', 'guide-season-select'); select.id = 'seasonSelect'; select.setAttribute('aria-controls', 'episodeContent');
+            guideSeasons.forEach(season => {
+                const details = [season.episodeCount ? season.episodeCount + ' episodes' : '', season.airDate ? String(season.airDate).slice(0, 4) : ''].filter(Boolean);
+                const option = guideElement('option', '', guideSeasonLabel(season.number) + (details.length ? ' · ' + details.join(' · ') : ''));
+                option.value = season.number; select.append(option);
+            });
+            select.addEventListener('change', () => loadGuideSeason(Number(select.value)));
+            const adjacent = (id, label, step) => {
+                const button = guideElement('button', 'guide-button', label); button.type = 'button'; button.id = id;
+                button.setAttribute('aria-label', label + ' season'); button.setAttribute('aria-controls', 'episodeContent');
+                button.addEventListener('click', () => {
+                    const next = guideSeasons[guideSeasons.findIndex(s => s.number === guideActiveSeason) + step];
+                    if (next) loadGuideSeason(next.number);
+                }); return button;
+            };
+            navigation.append(select, adjacent('guidePrevious', 'Previous', -1), adjacent('guideNext', 'Next', 1));
+            controls.replaceChildren(label, navigation);
         }
-        function seasonButton(season, label) {
-            const button = guideElement('button', 'px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/5 text-slate-300 hover:bg-amber-500/20 focus-visible:ring-2 focus-visible:ring-amber-400', label);
-            button.id = 'season-' + season.number; button.type = 'button'; button.dataset.season = season.number;
-            button.setAttribute('aria-controls', 'episodeContent');
-            button.addEventListener('click', () => loadGuideSeason(season.number));
-            return button;
+        function guideChevron() {
+            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            svg.setAttribute('class', 'guide-chevron'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+            const path = document.createElementNS(svg.namespaceURI, 'path');
+            path.setAttribute('d', 'm6 9 6 6 6-6'); path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor'); path.setAttribute('stroke-width', '1.8'); path.setAttribute('stroke-linecap', 'round'); path.setAttribute('stroke-linejoin', 'round'); svg.append(path); return svg;
+        }
+        function guideRatingBadge(value, source) {
+            const brands = {
+                'IMDb via OMDb': { file: 'imdb.svg', name: 'IMDb', color: '#f5c518' },
+                TMDB: { file: 'tmdb.svg', name: 'TMDB', color: '#01b4e4', wide: true },
+                TVMaze: { file: 'tvmaze.png', name: 'TVMaze', color: '#3c948b', wide: true }
+            };
+            const brand = Object.hasOwn(brands, source) ? brands[source] : null;
+            const badge = guideElement('span', 'episode-rating-badge');
+            badge.setAttribute('role', 'img');
+            badge.setAttribute('aria-label', (brand ? brand.name : (source || 'Episode')) + ' rating: ' + Number(value).toFixed(1) + ' out of 10' + (source === 'IMDb via OMDb' ? ', via OMDb' : ''));
+            badge.title = 'Rating via ' + (source || 'episode provider');
+            if (brand) {
+                badge.style.setProperty('--episode-rating-brand', brand.color);
+                const logo = guideElement('img', 'episode-rating-logo' + (brand.wide ? ' episode-rating-logo--wide' : ''));
+                logo.src = '/images/ratings/' + brand.file; logo.alt = ''; logo.width = brand.wide ? 34 : 28; logo.height = 24;
+                const fallback = guideElement('span', 'episode-rating-fallback', brand.name); fallback.hidden = true;
+                logo.addEventListener('error', () => { logo.remove(); fallback.hidden = false; }); badge.append(logo, fallback);
+            } else if (source) badge.append(guideElement('span', 'episode-rating-fallback', source));
+            const number = guideElement('span', 'episode-rating-value', Number(value).toFixed(1));
+            number.append(guideElement('span', 'episode-rating-scale', '/10')); badge.append(number);
+            return badge;
+        }
+        function guideEpisode(episode) {
+            const item = guideElement('li');
+            const entry = guideElement('details', 'episode-entry');
+            const preview = guideElement('summary', 'episode-preview');
+            const number = guideElement('span', 'episode-number', String(episode.number).padStart(2, '0')); number.setAttribute('aria-hidden', 'true');
+            const still = guideElement('div', 'episode-still'); still.setAttribute('aria-hidden', 'true');
+            const placeholder = guideElement('i', 'fas fa-film'); still.append(placeholder);
+            const sources = episode.sources || {};
+            if (episode.image) {
+                const img = guideElement('img'); img.src = episode.image; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+                placeholder.hidden = true; img.addEventListener('error', () => { img.remove(); placeholder.hidden = false; }); still.append(img);
+            }
+            const information = guideElement('div', 'episode-information');
+            information.append(guideElement('span', 'sr-only', (episode.special ? 'Special ' : 'Episode ') + episode.number + ': '), guideElement('h6', 'episode-title', episode.title || 'Untitled episode'));
+            const metadata = [guideDate(episode.airDate), episode.runtime ? episode.runtime + ' min' : ''].filter(Boolean);
+            const metadataLine = guideElement('p', 'episode-meta', metadata.length ? metadata.join(' · ') : 'Details not yet available');
+            metadataLine.title = [sources.airDate ? 'Air date: ' + sources.airDate : '', sources.runtime ? 'Runtime: ' + sources.runtime : ''].filter(Boolean).join('; ');
+            information.append(metadataLine);
+            const score = guideElement('span', 'episode-score');
+            if (Number.isFinite(Number(episode.rating)) && Number(episode.rating) > 0 && Number(episode.rating) <= 10) score.append(guideRatingBadge(episode.rating, episode.ratingSource));
+            else score.append(guideElement('span', 'episode-rating-unavailable', 'Not rated'));
+            const future = Date.parse(episode.airTimestamp || episode.airDate) > Date.now();
+            if (future) information.append(guideElement('span', 'episode-upcoming', 'Upcoming'));
+            preview.append(number, still, information, score, guideChevron());
+            const details = guideElement('div', 'episode-details');
+            details.append(guideElement('p', '', episode.plot || 'No synopsis is available for this episode.'));
+            const credits = [sources.metadata ? 'Episode data: ' + sources.metadata : '', sources.plot && episode.plot ? 'Synopsis: ' + sources.plot : '', sources.image && episode.image ? 'Still: ' + sources.image : ''].filter(Boolean);
+            if (credits.length) details.append(guideElement('p', 'guide-attribution', credits.join(' · ')));
+            entry.append(preview, details); item.append(entry); return item;
         }
         async function loadGuideSeason(number, retry = false) {
+            if (!guideSeasons.some(season => season.number === number)) return;
             const generation = ++guideGeneration;
+            guideController?.abort(); guideController = new AbortController();
+            guideActiveSeason = number;
             const panel = document.getElementById('episodesTab');
             const area = document.getElementById('episodeContent');
-            document.querySelectorAll('[data-season]').forEach(button => {
-                const selected = Number(button.dataset.season) === number;
-                if (button.getAttribute('role') === 'tab') { button.setAttribute('aria-selected', String(selected)); button.tabIndex = selected ? 0 : -1; }
-                else button.setAttribute('aria-pressed', String(selected));
-                button.classList.toggle('bg-amber-500/20', selected); button.classList.toggle('text-white', selected);
-            });
-            const select = document.getElementById('seasonSelect');
-            if (select && number > 0) select.value = number;
-            const seasonTab = document.getElementById('season-' + number);
-            if (seasonTab && seasonTab.getAttribute('role') === 'tab') { area.setAttribute('role', 'tabpanel'); area.setAttribute('aria-labelledby', seasonTab.id); area.tabIndex = 0; }
-            else { area.removeAttribute('role'); area.removeAttribute('aria-labelledby'); }
+            document.getElementById('seasonSelect').value = number;
+            const index = guideSeasons.findIndex(s => s.number === number);
+            document.getElementById('guidePrevious').disabled = index === 0;
+            document.getElementById('guideNext').disabled = index === guideSeasons.length - 1;
+            document.getElementById('seasonOverview').hidden = false;
+            document.getElementById('seasonHeading').textContent = guideSeasonLabel(number);
+            document.getElementById('seasonSummary').textContent = number === 0 ? 'Specials are excluded from series watch time.' : 'Loading episode information…';
+            document.getElementById('seasonRating').textContent = '';
             guideLoading();
             try {
-                const data = !retry && guideResponses.get(number) || await guideJSON('/api/title/' + encodeURIComponent(panel.dataset.imdbId) + '/seasons/' + number);
-                if (!data.partial) guideResponses.set(number, data);
+                const data = (!retry && guideResponses.get(number)) || await guideJSON('/api/title/' + encodeURIComponent(panel.dataset.imdbId) + '/seasons/' + number, guideController);
                 if (generation !== guideGeneration) return;
-                area.setAttribute('aria-busy', 'false'); area.replaceChildren();
-                if (!data.episodes.length) { guideMessage('No episodes are listed for this season yet.'); return; }
-                const dates = data.episodes.map(e => e.airDate).filter(Boolean).sort();
-                const ratingSource = ['IMDb via OMDb', 'TMDB', 'TVMaze'].find(source => data.episodes.some(e => e.ratingSource === source && e.rating));
-                const ratings = data.episodes.filter(e => e.ratingSource === ratingSource && e.rating).map(e => e.rating);
-                const mean = ratings.length ? ratings.reduce((a, b) => a + b, 0) / ratings.length : null;
-                area.append(guideElement('h5', 'text-sm font-bold text-white', number === 0 ? 'Specials' : 'Season ' + number));
-                const summary = [data.episodes.length + (data.episodes.length === 1 ? ' episode' : ' episodes'), dates.length ? dates[0] + ' – ' + dates[dates.length - 1] : '', mean ? mean.toFixed(1) + '/10 · ' + ratingSource + ' (' + ratings.length + ' rated)' : ''].filter(Boolean).join(' · ');
-                area.append(guideElement('p', 'text-xs text-slate-300 mt-1 mb-4', summary));
-                if (data.partial) area.append(guideElement('p', 'text-xs text-amber-300 mb-3', 'Some sources are unavailable. Episode details may be incomplete.'));
-                data.episodes.forEach(episode => {
-                    const row = guideElement('article', 'flex flex-col sm:flex-row gap-4 py-5 border-t border-white/10');
-                    if (episode.image) {
-                        const img = guideElement('img', 'w-full sm:w-32 aspect-video object-cover rounded-xl self-start');
-                        img.src = episode.image; img.alt = ''; img.title = 'Still via ' + (episode.sources.image || episode.sources.metadata); img.loading = 'lazy'; img.addEventListener('error', () => img.remove()); row.append(img);
-                    }
-                    const body = guideElement('div', 'min-w-0 flex-1');
-                    body.append(guideElement('h6', 'text-sm font-bold text-white', (episode.special ? 'Special ' : 'S' + number + '.E') + episode.number + ' · ' + (episode.title || 'Untitled episode')));
-                    const future = episode.airDate && Date.parse(episode.airTimestamp || episode.airDate) > Date.now();
-                    const details = [episode.airDate || 'Air date unavailable', episode.runtime ? episode.runtime + ' min' : '', episode.rating ? episode.rating.toFixed(1) + '/10 · ' + episode.ratingSource : ''].filter(Boolean);
-                    const metadata = guideElement('p', 'text-xs text-slate-300 mt-1', details.join(' · '));
-                    metadata.title = 'Episode via ' + episode.sources.metadata + '; air date via ' + (episode.sources.airDate || episode.sources.metadata) + (episode.sources.runtime ? '; runtime via ' + episode.sources.runtime : ''); body.append(metadata);
-                    if (future) body.append(guideElement('span', 'inline-block text-xs font-bold text-amber-200 bg-amber-500/15 rounded-lg px-2 py-1 mt-2', 'Upcoming'));
-                    if (episode.plot) {
-                        const plot = guideElement('p', 'episode-summary text-sm text-slate-300 leading-relaxed mt-3', episode.plot);
-                        plot.title = 'Summary via ' + (episode.sources.plot || episode.sources.metadata);
-                        plot.id = 'episode-plot-' + number + '-' + episode.number + (episode.special ? '-special' : ''); body.append(plot);
-                        if (episode.plot.length > 180) {
-                            const expand = guideElement('button', 'text-xs text-amber-200 hover:text-white font-semibold mt-2 focus-visible:ring-2 focus-visible:ring-amber-400 rounded', 'Read more');
-                            expand.type = 'button'; expand.setAttribute('aria-expanded', 'false'); expand.setAttribute('aria-controls', plot.id);
-                            expand.addEventListener('click', () => { const open = plot.classList.toggle('expanded'); expand.setAttribute('aria-expanded', String(open)); expand.textContent = open ? 'Show less' : 'Read more'; }); body.append(expand);
-                        }
-                    }
-                    row.append(body); area.append(row);
-                });
-            } catch { if (generation === guideGeneration) guideMessage("Couldn't load episodes for this season.", () => loadGuideSeason(number, true)); }
+                if (!Array.isArray(data.episodes)) throw new Error('Invalid episodes');
+                if (!data.partial) guideResponses.set(number, data);
+                area.replaceChildren(); area.setAttribute('aria-busy', 'false');
+                const dates = data.episodes.map(e => e.airDate).filter(value => value && Number.isFinite(Date.parse(value))).sort();
+                const dateRange = dates.length ? (dates[0] === dates[dates.length - 1] ? guideDate(dates[0]) : guideDate(dates[0]) + ' – ' + guideDate(dates[dates.length - 1])) : '';
+                document.getElementById('seasonSummary').textContent = [data.episodes.length + (data.episodes.length === 1 ? ' episode' : ' episodes'), dateRange, number === 0 ? 'Excluded from series watch time' : ''].filter(Boolean).join(' · ');
+                const ratingSource = ['IMDb via OMDb', 'TMDB', 'TVMaze'].find(source => data.episodes.some(e => e.ratingSource === source && Number(e.rating) > 0));
+                const ratings = data.episodes.filter(e => e.ratingSource === ratingSource && Number(e.rating) > 0 && Number(e.rating) <= 10).map(e => Number(e.rating));
+                const average = document.getElementById('seasonRating'); average.replaceChildren();
+                if (ratings.length) {
+                    const description = guideElement('span');
+                    description.append(guideElement('span', 'guide-average-title', 'Season average'), guideElement('span', 'guide-average-description', ratings.length + (ratings.length === 1 ? ' rated episode' : ' rated episodes') + ' · ' + ratingSource));
+                    average.append(guideRatingBadge(ratings.reduce((a,b) => a+b,0) / ratings.length, ratingSource), description);
+                }
+                if (data.partial) {
+                    const notice = guideElement('div', 'guide-notice', 'Some sources are unavailable. These episode details may be incomplete.');
+                    const retryButton = guideElement('button', 'guide-button', 'Retry unavailable sources'); retryButton.type = 'button'; retryButton.addEventListener('click', () => loadGuideSeason(number, true)); notice.append(retryButton); area.append(notice);
+                }
+                if (!data.episodes.length) { guideMessage('No episodes listed yet', 'Choose another season, or check back when episode details become available.', data.partial ? () => loadGuideSeason(number, true) : null); return; }
+                const list = guideElement('ol', 'guide-episode-list'); list.setAttribute('aria-label', guideSeasonLabel(number) + ' episodes');
+                data.episodes.forEach(episode => list.append(guideEpisode(episode))); area.append(list);
+                guideAnnounce(guideSeasonLabel(number) + ', ' + data.episodes.length + ' episodes loaded.');
+            } catch {
+                if (generation !== guideGeneration) return;
+                document.getElementById('seasonSummary').textContent = number === 0 ? 'Specials are excluded from series watch time.' : 'Episode information unavailable';
+                guideMessage('Episodes could not be loaded', 'Your season selection is saved. Try again, or choose a different season.', () => loadGuideSeason(number, true));
+            }
         }
-
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('guideShowRatings')?.addEventListener('change', event => document.getElementById('episodesTab').classList.toggle('guide-ratings-visible', event.target.checked));
+        });
 
         /* Submitted searches are a separate view; title links remain normal exact-ID navigations. */
         const resultsMemory = new Map();
@@ -1447,7 +1938,7 @@
             grid.innerHTML = selected.map(item => `
                 <a href="/search?title=${encodeURIComponent(item.imdbID || item.title)}" class="group cursor-pointer block relative rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-brand-950 animate-fade-in">
                     <div class="relative rounded-2xl overflow-hidden bg-slate-900 border border-white/10 group-hover:border-amber-500/40 group-hover:shadow-lg group-hover:shadow-amber-500/10 transition duration-300 mb-3 aspect-[2/3]">
-                        <img src="${escapeHTML(item.img)}" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');" class="h-full w-full object-cover group-hover:scale-105 transition duration-500" alt="${escapeHTML(item.title)} poster" loading="lazy">
+                        <img src="${escapeHTML(item.img)}" data-img-fallback class="h-full w-full object-cover group-hover:scale-105 transition duration-500" alt="${escapeHTML(item.title)} poster" loading="lazy">
 
 
                         <div class="hidden absolute inset-0 flex flex-col items-center justify-center bg-slate-900 border border-white/5 rounded-2xl p-4 text-center">
@@ -1470,6 +1961,7 @@
                     </div>
                 </a>
             `).join('');
+            bindImageFallbacks(grid);
         }
         window.shuffleSpotlight = shuffleSpotlight;
 
@@ -1528,13 +2020,13 @@
             if (isHidden) {
                 ratingsSec.classList.remove('hidden');
                 ratingsSec.style.display = 'block';
-                if (btnText) btnText.textContent = "Hide Ratings & Reviews";
+                if (btnText) btnText.textContent = "Hide ratings & awards";
                 if (btn) btn.setAttribute('aria-expanded', 'true');
                 if (icon) icon.classList.add('rotate-180');
             } else {
                 ratingsSec.classList.add('hidden');
                 ratingsSec.style.display = 'none';
-                if (btnText) btnText.textContent = "Show Ratings & Reviews";
+                if (btnText) btnText.textContent = "Show ratings & awards";
                 if (btn) btn.setAttribute('aria-expanded', 'false');
                 if (icon) icon.classList.remove('rotate-180');
             }
@@ -1547,39 +2039,80 @@
         }
 
         /* 6. Fullscreen Poster Modal Controls */
+        let posterModalTimer;
+        let posterPreviousFocus;
+        let posterPreviousOverflow = '';
         function openPosterModal(src) {
             const modal = document.getElementById('posterModal');
             const img = document.getElementById('modalPosterImg');
-            if (!modal || !img) return;
-
+            if (!modal || !img || !src) return;
+            clearTimeout(posterModalTimer);
+            if (modal.classList.contains('hidden')) {
+                posterPreviousFocus = document.activeElement;
+                posterPreviousOverflow = document.body.style.overflow;
+            }
             img.src = src;
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
-
-            // Allow CSS transition to compile
-            setTimeout(() => {
-                modal.classList.remove('opacity-0');
-                modal.classList.add('opacity-100');
-                img.classList.remove('scale-95');
-                img.classList.add('scale-100');
+            img.alt = document.getElementById('detailPoster')?.alt || 'Enlarged poster';
+            document.body.style.overflow = 'hidden';
+            modal.classList.remove('hidden'); modal.classList.add('flex');
+            modal.setAttribute('aria-hidden', 'false');
+            document.getElementById('closePosterModalBtn').focus();
+            posterModalTimer = setTimeout(() => {
+                modal.classList.remove('opacity-0'); modal.classList.add('opacity-100');
+                img.classList.remove('scale-95'); img.classList.add('scale-100');
             }, 10);
         }
-
         function closePosterModal() {
             const modal = document.getElementById('posterModal');
             const img = document.getElementById('modalPosterImg');
-            if (!modal || !img) return;
-
-            modal.classList.remove('opacity-100');
-            modal.classList.add('opacity-0');
-            img.classList.remove('scale-100');
-            img.classList.add('scale-95');
-
-            setTimeout(() => {
-                modal.classList.remove('flex');
-                modal.classList.add('hidden');
+            if (!modal || !img || modal.classList.contains('hidden')) return;
+            clearTimeout(posterModalTimer);
+            modal.classList.remove('opacity-100'); modal.classList.add('opacity-0');
+            img.classList.remove('scale-100'); img.classList.add('scale-95');
+            modal.setAttribute('aria-hidden', 'true');
+            document.body.style.overflow = posterPreviousOverflow;
+            posterPreviousFocus?.focus({ preventScroll: true });
+            posterModalTimer = setTimeout(() => {
+                modal.classList.remove('flex'); modal.classList.add('hidden');
             }, 300);
         }
+        function bindImageFallbacks(root = document) {
+            root.querySelectorAll('img[data-img-fallback]').forEach(img => {
+                if (img.dataset.fallbackBound) return;
+                img.dataset.fallbackBound = '1';
+                const hide = () => {
+                    img.style.display = 'none';
+                    if (img.nextElementSibling) img.nextElementSibling.classList.remove('hidden');
+                };
+                img.addEventListener('error', hide);
+                if (img.complete && img.naturalWidth === 0) hide();
+            });
+        }
+        document.addEventListener('DOMContentLoaded', () => {
+            bindImageFallbacks(document);
+            const poster = document.getElementById('detailPoster');
+            const modal = document.getElementById('posterModal');
+            if (!poster || !modal) return;
+            const enlarge = () => {
+                if (poster.naturalWidth > 0 && poster.style.display !== 'none') openPosterModal(poster.currentSrc || poster.src);
+            };
+            // Explicit listeners work with Helmet's script-src-attr policy.
+            poster.addEventListener('click', enlarge);
+            poster.addEventListener('keydown', event => {
+                if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); enlarge(); }
+            });
+            poster.addEventListener('error', () => handlePosterError(poster));
+            if (poster.complete && poster.naturalWidth === 0) handlePosterError(poster);
+            document.getElementById('closePosterModalBtn').addEventListener('click', closePosterModal);
+            modal.addEventListener('click', event => {
+                if (event.target === modal || event.target.id === 'modalPosterImg') closePosterModal();
+            });
+            modal.addEventListener('keydown', event => {
+                if (event.key === 'Tab' && modal.getAttribute('aria-hidden') === 'false') {
+                    event.preventDefault(); document.getElementById('closePosterModalBtn').focus();
+                }
+            });
+        });
 
         /* 7. Keyboard Navigation & Outside-Click Handlers */
         document.addEventListener('keydown', (e) => {
@@ -1716,8 +2249,8 @@
     </script>
 
     <!-- Poster Fullscreen Modal Overlay -->
-    <div id="posterModal" onclick="closePosterModal()" role="dialog" aria-modal="true" aria-label="Fullscreen Movie Poster Preview" class="fixed inset-0 z-[110] bg-black/90 backdrop-blur-md hidden opacity-0 transition-opacity duration-300 items-center justify-center cursor-zoom-out">
-        <button onclick="closePosterModal()" aria-label="Close poster preview" class="absolute top-6 right-6 w-12 h-12 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-white text-lg transition border border-white/10">
+    <div id="posterModal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Fullscreen Movie Poster Preview" class="fixed inset-0 z-[110] bg-black/90 backdrop-blur-md hidden opacity-0 transition-opacity duration-300 items-center justify-center cursor-zoom-out">
+        <button id="closePosterModalBtn" type="button" aria-label="Close poster preview" class="absolute top-6 right-6 w-12 h-12 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-white text-lg transition border border-white/10">
             <i class="fas fa-times"></i>
         </button>
         <img id="modalPosterImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3C/svg%3E" alt="Enlarged Poster Preview" class="max-h-[85vh] max-w-[90vw] object-contain rounded-2xl shadow-2xl border border-white/15 transform scale-95 transition-transform duration-300">

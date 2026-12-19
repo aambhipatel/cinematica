@@ -43,3 +43,15 @@ def test_pandas_baselines(db):
                 expected.loc[key if len(keys) > 1 else key[0]]
             )
             assert f"{row['value']:.2f}" in result.text
+
+
+def test_rating_query_handles_all_null_group(db):
+    db.execute(
+        "INSERT INTO titles(id,imdb_id,tmdb_id,type,title,year,runtime,genres,overview,rating,vote_count,popularity,language,country) "
+        "VALUES(99999,'tt9999999',99999,'movie','Null Rated',1920,90,'silent','x',NULL,0,1.0,'en','US')"
+    )
+    db.execute("INSERT INTO title_genres(title_id,genre) VALUES(99999,'silent')")
+    db.commit()
+    result = Analytics(db).handle("average rating by genre and decade", Session("a"))
+    assert all(row["value"] is not None for row in result.data["rows"])
+    assert not any(row.get("genre") == "silent" for row in result.data["rows"])

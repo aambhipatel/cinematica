@@ -63,3 +63,15 @@ def test_route_view(db, monkeypatch, capsys):
     assert "Hybrid ranking" in text and "Citation / extract" in text
     assert "Safety / blocked" in text
     assert "Email agent" not in text and "My watchlist" in text
+
+
+def test_session_namespace_prefixing():
+    import pytest
+
+    from cineagent.channels.cli import resolve_session_key
+
+    assert resolve_session_key("myname") == "cli:myname"
+    assert resolve_session_key("cli:myname") == "cli:myname"
+    for reserved in ("web:abc", "chatgpt:acct:room"):
+        with pytest.raises(ValueError, match="namespace"):
+            resolve_session_key(reserved)

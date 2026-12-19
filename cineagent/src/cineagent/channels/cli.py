@@ -161,6 +161,14 @@ def loop(bot, key):
                 print("Database unavailable or query timed out. Try a narrower search.")
 
 
+def resolve_session_key(raw: str) -> str:
+    if raw.startswith(("web:", "chatgpt:")):
+        raise ValueError(
+            "Session name cannot use reserved 'web:' or 'chatgpt:' namespace."
+        )
+    return raw if raw.startswith("cli:") else f"cli:{raw}"
+
+
 def main():
     parser = argparse.ArgumentParser(description="CineAgent film and TV assistant")
     parser.add_argument("--session", default="cli", help="Local session name")
@@ -222,7 +230,11 @@ def main():
             elif args.demo:
                 demonstration(bot, "demo-" + secrets.token_hex(6), real=kind == "real")
             else:
-                loop(bot, args.session)
+                try:
+                    session_key = resolve_session_key(args.session)
+                except ValueError as exc:
+                    parser.error(str(exc))
+                loop(bot, session_key)
         except (ImportError, OSError) as exc:
             raise SystemExit(
                 "MiniLM unavailable. Install the local extra and cache the model, or use --offline."

@@ -5,7 +5,7 @@
     --ca-border: var(--award-divider, #ffffff20);
     --ca-muted: #b7bfcc;
     --ca-raised: #202630;
-    font: 15px/1.5 Outfit, system-ui, sans-serif;
+    font: 15px/1.5 "Plus Jakarta Sans", system-ui, sans-serif;
     color: #f8fafc;
     box-sizing: border-box;
 }
@@ -14,10 +14,16 @@
 #ca-open, #ca-panel button { cursor: pointer; font: inherit; border: 0; }
 #ca-open {
     position: fixed; right: 24px; bottom: max(24px, env(safe-area-inset-bottom)); z-index: 45;
-    display: flex; align-items: center; gap: 9px; min-height: 50px; padding: 0 19px;
+    display: flex; align-items: center; justify-content: center;
+    min-width: 50px; min-height: 50px; padding: 0 14px;
     background: var(--ca-gold); color: #181309; border-radius: 28px;
-    font: 700 15px Outfit, system-ui, sans-serif; box-shadow: 0 6px 26px #0007;
+    font: 700 14px "Plus Jakarta Sans", system-ui, sans-serif; box-shadow: 0 6px 26px #0007;
+    white-space: nowrap; overflow: hidden;
 }
+#ca-open svg { flex-shrink: 0; }
+#ca-open .ca-open-label { max-width: 0; opacity: 0; margin-left: 0; overflow: hidden; }
+#ca-open:is(:hover, :focus-visible) { padding: 0 19px 0 15px; }
+#ca-open:is(:hover, :focus-visible) .ca-open-label { max-width: 140px; opacity: 1; margin-left: 9px; }
 #ca-open:hover, #ca-panel .ca-primary:hover { filter: brightness(1.1); }
 #ca-open[aria-expanded="true"] { visibility: hidden; }
 #ca-panel {
@@ -35,7 +41,7 @@ body:has(#ca-panel[open]) { overflow: hidden; }
 #ca-panel button:hover:not(:disabled), #ca-panel a:hover { background-color: #ffffff10; }
 #ca-panel :is(p, h2, h3) { margin: 0; }
 #ca-panel .ca-header { display: flex; align-items: center; gap: 12px; padding: 14px 18px 14px 22px; border-bottom: 1px solid var(--ca-border); }
-#ca-panel #ca-title { margin-right: auto; font-size: 21px; font-weight: 800; letter-spacing: -.03em; }
+#ca-panel #ca-title { margin-right: auto; font-family: "Instrument Serif", Georgia, serif; font-size: 25px; font-weight: 400; letter-spacing: -.015em; }
 #ca-title span, #ca-panel #ca-create { color: var(--ca-gold); }
 #ca-panel #ca-clear { font-size: 14px; color: var(--ca-muted); padding-inline: 8px; }
 #ca-close, #ca-submit { width: 38px; display: grid; place-items: center; }
@@ -78,13 +84,15 @@ body:has(#ca-panel[open]) { overflow: hidden; }
 #ca-panel #ca-input { flex: 1; min-width: 0; border: none; outline: none; resize: none; max-height: 108px; }
 #ca-input::placeholder { color: #aab1bc; }
 @media (prefers-reduced-motion: no-preference) {
+    #ca-open { transition: padding .42s ease, filter .2s ease; }
+    #ca-open .ca-open-label { transition: max-width .45s ease, opacity .38s ease, margin-left .42s ease; }
     #ca-panel[open] { animation: ca-enter .2s ease-out; }
     #ca-wait span { animation: ca-pulse .7s ease-in-out infinite alternate; }
 }
 @keyframes ca-enter { from { opacity: .6; transform: translateY(10px); } }
 @keyframes ca-pulse { to { opacity: .2; } }
 @media (max-width: 600px) {
-    #ca-open { right: 14px; bottom: max(14px, env(safe-area-inset-bottom)); min-height: 46px; padding-inline: 15px; }
+    #ca-open { right: 14px; bottom: max(14px, env(safe-area-inset-bottom)); min-width: 46px; min-height: 46px; padding: 0 12px; }
     #ca-panel { inset: 0; width: 100%; height: 100dvh; border: 0; border-radius: 0; }
     #ca-panel .ca-header { padding-top: max(12px, env(safe-area-inset-top)); }
     #ca-panel .ca-footer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }

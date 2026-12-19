@@ -163,8 +163,12 @@ describe('Provider selection, failure isolation and shared season data', () => {
         const c = context({ maze: { id: 8 }, seasons: [{ number: 1, mazeId: 10, episodeCount: 1 }] });
         client.get.mockResolvedValue({ data: [{ number: 1, runtime: 40, airdate: '2020-01-01', type: 'regular' }, { number: null, runtime: 100, airdate: '2020-01-01', type: 'significant_special' }] });
         const regular = await api.getSeason(baseMovie.imdbID, 1, c);
-        expect(regular.episodes).toHaveLength(1); expect(c.seasons).toContainEqual(expect.objectContaining({ number: 0 }));
-        const specials = await api.getSeason(baseMovie.imdbID, 0, c);
+        expect(regular.episodes).toHaveLength(1);
+        expect(regular.hasSpecials).toBe(true);
+        // Patch 11: context.seasons is not mutated in place
+        expect(c.seasons).not.toContainEqual(expect.objectContaining({ number: 0 }));
+        const withSpecials = { ...c, seasons: [{ number: 0, episodeCount: null, source: 'TVMaze' }, ...c.seasons] };
+        const specials = await api.getSeason(baseMovie.imdbID, 0, withSpecials);
         expect(specials.episodes).toHaveLength(1); expect(specials.episodes[0].special).toBe(true);
         expect(computeTVStats(c, [regular, specials]).watchTime.value).toBe(40);
     });
@@ -216,7 +220,7 @@ describe('TV/movie rendering and field removal', () => {
     });
     test('movie retains formatted runtime, financial fields, Oscars and no episode tab', async () => {
         const html = await render({ ...baseMovie, Type: 'movie', Runtime: '120 min', BoxOffice: '$100,000', Budget: '$50,000', Oscars: [{ won: true, category: 'Best Picture' }] });
-        expect(html).toContain('2 hrs'); expect(html).toContain('>Box Office<'); expect(html).toContain('$100,000'); expect(html).toContain('Won 1 Oscar');
+        expect(html).toContain('2 hrs'); expect(html).toContain('>Box Office<'); expect(html).toContain('$100,000'); expect(html).toContain('1 win · 1 nomination');
         expect(html).not.toContain('id="btn-episodesTab"'); expect(html).not.toContain('data-metric="episode-runtime"');
     });
     test('missing critic scores disappear and true audience sources remain labeled', async () => {
@@ -289,5 +293,61 @@ describe('Season routes and cache limits', () => {
         expect(cache.get(contextKey('tt1000'))).toBeUndefined(); expect(cache.get(searchKey('show'))).toBeDefined();
         time += HOUR;
         expect(cache.get(searchKey('show'))).toBeUndefined();
+    });
+    test('cached context.seasons is not mutated when specials are discovered (Patch 11)', async () => {
+        const { api, cache, client } = service({ OMDB_API_KEY: '', TMDB_API_KEY: 'tmdb', TVMAZE_ENABLED: 'true', WIKIDATA_ENABLED: 'false' });
+        client.get.mockImplementation(async url => {
+            if (url.includes('/find/')) return { data: { tv_results: [{ id: 10 }] } };
+            if (url.includes('/tv/10/season/1')) return { data: { episodes: [{ episode_number: 1, name: 'Ep 1', runtime: 40 }] } };
+            if (url.includes('/tv/10')) return { data: { seasons: [{ season_number: 1, episode_count: 1 }] } };
+            if (url.includes('/lookup/')) return { data: { id: 99 } };
+            if (url.includes('/shows/99/seasons')) return { data: [{ id: 55, number: 1, episodeOrder: 1 }] };
+            if (url.includes('/seasons/55/episodes')) return { data: [{ number: 1, name: 'Ep 1', runtime: 40 }, { number: 2, name: 'Special', type: 'significant_special', runtime: 60 }] };
+            return { data: {} };
+        });
+        const movie = { ...baseMovie, imdbID: 'tt9900001' };
+        const first = await api.enrichMovie(movie);
+        const cachedBefore = JSON.stringify(cache.get(contextKey(movie.imdbID)));
+        const second = await api.enrichMovie(movie);
+        const cachedAfter = JSON.stringify(cache.get(contextKey(movie.imdbID)));
+        expect(cachedAfter).toBe(cachedBefore);
+        expect(first.TV.seasons.some(s => s.number === 0)).toBe(true);
+        expect(second.TV.seasons.some(s => s.number === 0)).toBe(true);
+    });
+    test('every non-null score and episode rating carries non-empty source attribution (Patch 12)', async () => {
+        const { api, client } = service({ OMDB_API_KEY: '', TMDB_API_KEY: 'tmdb', TVMAZE_ENABLED: 'true', WIKIDATA_ENABLED: 'false' });
+        client.get.mockImplementation(async url => {
+            if (url.includes('/find/')) return { data: { tv_results: [{ id: 10 }] } };
+            if (url.includes('/tv/10/season/1')) return { data: { episodes: [{ episode_number: 1, name: 'Ep 1', runtime: 40, vote_average: 8.1, vote_count: 20 }] } };
+            if (url.includes('/tv/10')) return { data: { vote_average: 8.4, vote_count: 500, seasons: [{ season_number: 1, episode_count: 1 }] } };
+            if (url.includes('/lookup/')) return { data: { id: 99, rating: { average: 8.2 } } };
+            if (url.includes('/shows/99/seasons')) return { data: [{ id: 55, number: 1, episodeOrder: 1 }] };
+            if (url.includes('/seasons/55/episodes')) return { data: [{ number: 1, name: 'Ep 1', runtime: 40, rating: { average: 7.9 } }] };
+            return { data: {} };
+        });
+        const movie = {
+            ...baseMovie, imdbID: 'tt9900002', imdbRating: '8.7', Metascore: '75',
+            Ratings: [
+                { Source: 'Internet Movie Database', Value: '8.7/10' },
+                { Source: 'Rotten Tomatoes', Value: '92%' },
+                { Source: 'Metacritic', Value: '75/100' }
+            ]
+        };
+        const enriched = await api.enrichMovie(movie);
+        expect(enriched.Scores.length).toBeGreaterThanOrEqual(4);
+        for (const score of enriched.Scores) {
+            if (score.value != null) {
+                expect(typeof score.source).toBe('string');
+                expect(score.source.trim().length).toBeGreaterThan(0);
+            }
+        }
+        const ctx = await api.resolveTitle(movie.imdbID, undefined, movie);
+        const season = await api.getSeason(movie.imdbID, 1, ctx);
+        for (const ep of season.episodes) {
+            if (ep.rating != null) {
+                expect(typeof ep.ratingSource).toBe('string');
+                expect(ep.ratingSource.trim().length).toBeGreaterThan(0);
+            }
+        }
     });
 });

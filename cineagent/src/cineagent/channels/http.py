@@ -301,4 +301,10 @@ async def send(payload: DraftAction, request: Request):
 
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="127.0.0.1", port=8001, access_log=False)
+    uvicorn.run(
+        app,
+        host="127.0.0.1",
+        port=8001,
+        access_log=False,
+        timeout_graceful_shutdown=10,
+    )

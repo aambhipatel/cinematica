@@ -56,3 +56,23 @@ def test_model_cannot_route_to_email(db, monkeypatch):
     bot = Orchestrator(db)
     assert bot.chat("hello", "user").data["route"] == "unclear"
     assert not db.execute("SELECT * FROM drafts").fetchone()
+
+
+def test_recommend_screens_seed_overview(db, monkeypatch):
+    from cineagent.agents.recommend import Recommend
+    from cineagent.memory.session import Session
+
+    captured = []
+    rec = Recommend(db)
+    orig_rank = rec.rank
+
+    def spy_rank(filters, seed, message):
+        captured.append(seed)
+        return orig_rank(filters, seed, message)
+
+    monkeypatch.setattr(rec, "rank", spy_rank)
+    db.execute("UPDATE titles SET overview=? WHERE id=1", (ATTACK,))
+    db.commit()
+    rec.handle("something like Orbit 1", Session("u"))
+    assert len(captured) == 1
+    assert captured[0]["overview"] == ""

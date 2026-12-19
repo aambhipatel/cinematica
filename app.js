@@ -7,7 +7,7 @@ const rateLimit = require('express-rate-limit');
 const { LRUCache } = require('lru-cache');
 const pino = require('pino');
 const pinoHttp = require('pino-http');
-const { randomUUID } = require('crypto');
+const { randomUUID, randomBytes, timingSafeEqual } = require('crypto');
 require('dotenv').config();
 const { createAggregation, searchKey, validId, formatWatchTime } = require('./aggregation');
 const { createResultsSearch, validateSearch, exactId, detailKey, safeResultsURL } = require('./search-results');
@@ -51,7 +51,7 @@ const searchCache = new LRUCache({
     ttl: 1000 * 60 * 60 // 1 hour TTL
 });
 const aggregation = createAggregation({ httpClient, cache: searchCache, logger });
-const resultsSearch = createResultsSearch({ httpClient, cache: searchCache, logger });
+const resultsSearch = createResultsSearch({ httpClient, cache: searchCache, logger, cooldowns: aggregation.cooldowns });
 
 // --- In-Memory Fast Oscar Database Indexing (O(1) Map) ---
 let oscarData = [];
@@ -101,6 +101,17 @@ async function loadOscarData() {
             await fs.promises.writeFile(localPath, JSON.stringify(oscarData, null, 2), 'utf8');
         }
 
+        // Resolve missing IDs only from unambiguous same-year/title records.
+        const identity = (award, movie) => JSON.stringify([award.year, String(movie.title || '').trim().toLowerCase()]);
+        const knownIds = new Map();
+        for (const award of oscarData) {
+            for (const movie of Array.isArray(award?.movies) ? award.movies : []) {
+                if (!movie?.imdb_id || !movie.title) continue;
+                const key = identity(award, movie);
+                if (!knownIds.has(key)) knownIds.set(key, new Set());
+                knownIds.get(key).add(movie.imdb_id);
+            }
+        }
         // Build Map index for O(1) instant search lookups
         const newIndex = new Map();
         for (let i = 0; i < oscarData.length; i++) {
@@ -108,11 +119,13 @@ async function loadOscarData() {
             if (item && item.movies && Array.isArray(item.movies)) {
                 for (let j = 0; j < item.movies.length; j++) {
                     const m = item.movies[j];
-                    if (m && m.imdb_id) {
-                        let list = newIndex.get(m.imdb_id);
+                    const candidates = m?.title ? knownIds.get(identity(item, m)) : null;
+                    const imdbId = m?.imdb_id || (candidates?.size === 1 ? [...candidates][0] : null);
+                    if (imdbId) {
+                        let list = newIndex.get(imdbId);
                         if (!list) {
                             list = [];
-                            newIndex.set(m.imdb_id, list);
+                            newIndex.set(imdbId, list);
                         }
                         list.push(item);
                     }
@@ -135,13 +148,30 @@ app.use(pinoHttp({
     }
 }));
 
-// --- Security Middleware (Helmet & Rate Limiting) ---
+// --- Proxy Trust Configuration (Patch 4) ---
+const trustProxy = process.env.TRUST_PROXY;
+if (trustProxy === 'true') app.set('trust proxy', 1);
+else if (trustProxy && /^\d+$/.test(trustProxy)) app.set('trust proxy', Number(trustProxy));
+else if (trustProxy) app.set('trust proxy', trustProxy); // named subnet
+if (process.env.NODE_ENV === 'production' && !process.env.AGENT_ORIGIN && !trustProxy) {
+    logger.warn('NODE_ENV=production with both AGENT_ORIGIN and TRUST_PROXY unset: Origin checks and rate limits will misbehave behind a reverse proxy.');
+}
+
+// --- Per-request CSP Nonce & Security Middleware (Helmet & Rate Limiting) ---
+app.use((req, res, next) => {
+    res.locals.cspNonce = randomBytes(16).toString('base64');
+    next();
+});
 app.use(helmet({
     contentSecurityPolicy: {
         directives: {
             defaultSrc: ["'self'"],
-            scriptSrc: ["'self'", "'unsafe-inline'", "https://cdn.tailwindcss.com"],
+            scriptSrc: ["'self'", (req, res) => `'nonce-${res.locals.cspNonce}'`, "https://cdn.tailwindcss.com"],
+            scriptSrcAttr: ["'none'"],
+            // styleSrc keeps 'unsafe-inline' because Tailwind Play CDN injects runtime <style> tags;
+            // prebuilding Tailwind CSS removes this requirement.
             styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://cdnjs.cloudflare.com"],
+            styleSrcAttr: ["'unsafe-inline'"],
             fontSrc: ["'self'", "https://fonts.gstatic.com", "https://cdnjs.cloudflare.com"],
             imgSrc: ["'self'", "data:", "https://m.media-amazon.com", "https://image.tmdb.org", "https://www.themoviedb.org", "https://static.tvmaze.com", "https://upload.wikimedia.org", "https://images.unsplash.com"],
             connectSrc: ["'self'"]
@@ -191,7 +221,7 @@ app.use('/api/agent', require('./agent-proxy').createAgentProxy({ logger }));
 
 // Request body parser with strict size limit
 app.use(express.json({ limit: '10kb' }));
-app.use(express.static('public'));
+app.use(express.static(path.join(__dirname, 'public')));
 app.set('view engine', 'ejs');
 app.locals.formatWatchTime = formatWatchTime;
 app.locals.searchMode = false;
@@ -216,7 +246,9 @@ const resultsLimiter = rateLimit({
 app.get('/api/search', resultsLimiter, async (req, res) => {
     try {
         const state = validateSearch(req.query);
-        res.json(await resultsSearch.search(state, req.log));
+        const { stale, ...body } = await resultsSearch.search(state, req.log);
+        if (stale) res.set('X-Stale', 'true').set('Cache-Control', 'public, max-age=30');
+        res.json(body);
     } catch (error) {
         apiError(res, error.status || 502, error.code || 'SOURCE_UNAVAILABLE', error.status ? error.message : 'Search is temporarily unavailable. Please retry.');
     }
@@ -263,8 +295,27 @@ app.get('/readyz', (req, res) => {
     });
 });
 
-// Cache Reset Endpoint
-app.post('/cache/reset', (req, res) => {
+// Cache Reset Endpoint (Patch 5: operator token + strict limiter)
+const cacheResetLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    max: 5,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    handler: (req, res) => apiError(res, 429, 'RATE_LIMITED', 'Too many cache reset requests. Please try again later.')
+});
+app.post('/cache/reset', cacheResetLimiter, (req, res) => {
+    const token = process.env.CACHE_RESET_TOKEN;
+    if (!token) {
+        return res.status(403).json({ error: { code: 'DISABLED', message: 'Cache reset disabled.' } });
+    }
+    const auth = req.get('authorization') || '';
+    const match = auth.match(/^Bearer\s+(.+)$/i);
+    const supplied = match ? match[1] : '';
+    const a = Buffer.from(supplied);
+    const b = Buffer.from(token);
+    if (a.length !== b.length || !timingSafeEqual(a, b)) {
+        return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Unauthorized.' } });
+    }
     const previousEntries = searchCache.size;
     searchCache.clear();
     req.log.info({ previousEntries }, 'In-memory search cache cleared');
@@ -322,11 +373,11 @@ app.get('/search', searchLimiter, async (req, res) => {
     const cacheKey = isId ? detailKey(movieTitle) : searchKey(movieTitle);
     const cachedResult = searchCache.get(cacheKey);
     if (cachedResult) {
-        req.log.info({ cacheHit: true, title: movieTitle }, 'Cache hit resolving movie search');
+        req.log.info({ cacheHit: true, titleLength: movieTitle.length, isId }, 'Cache hit resolving movie search');
         return res.render('index', { movie: cachedResult, error: null });
     }
 
-    req.log.info({ cacheHit: false, title: movieTitle }, 'Cache miss fetching from upstream providers');
+    req.log.info({ cacheHit: false, titleLength: movieTitle.length, isId }, 'Cache miss fetching from upstream providers');
     try {
         const response = await httpClient.get('https://www.omdbapi.com/', {
             params: {
@@ -336,7 +387,7 @@ app.get('/search', searchLimiter, async (req, res) => {
         });
 
         if (response.data.Response === "False") {
-            req.log.warn({ title: movieTitle }, 'Upstream OMDb reported movie not found');
+            req.log.warn({ titleLength: movieTitle.length, isId }, 'Upstream OMDb reported movie not found');
             return res.render('index', { movie: null, error: "Movie not found!" });
         }
 

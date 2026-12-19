@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import logging
 import os
 import re
 import time
@@ -368,17 +369,32 @@ def generate(prompt, message, model, mock):
         if provider == "openai":
             body = {
                 "model": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
+                "store": False,
                 "messages": [{"role": "system", "content": prompt}, *messages],
                 "response_format": {
                     "type": "json_schema",
                     "json_schema": {"name": "result", "strict": True, "schema": schema},
                 },
             }
-            raw = request(
-                "https://api.openai.com/v1/chat/completions",
-                {"Authorization": "Bearer " + key},
-                body,
-            )["choices"][0]["message"]["content"]
+            try:
+                data = request(
+                    "https://api.openai.com/v1/chat/completions",
+                    {"Authorization": "Bearer " + key},
+                    body,
+                )
+            except httpx.HTTPStatusError as exc:
+                if exc.response is None or exc.response.status_code != 400:
+                    raise
+                logging.getLogger(__name__).debug(
+                    "Provider rejected store=False; retrying without it"
+                )
+                body.pop("store", None)
+                data = request(
+                    "https://api.openai.com/v1/chat/completions",
+                    {"Authorization": "Bearer " + key},
+                    body,
+                )
+            raw = data["choices"][0]["message"]["content"]
         else:
             body = {
                 "model": os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-6"),
