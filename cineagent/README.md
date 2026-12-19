@@ -28,6 +28,15 @@ Interactive and scripted demos prefer `data/real.db` when present and otherwise 
 
 For the imported catalog, try `movies directed by Christopher Nolan`, `recommend movies like Interstellar` and `Summarize Interstellar`. The fictional Orbit examples below require the sample database.
 
+### Live retrieval and offline reuse
+
+Install `python -m pip install -e ".[local]"` and set `TMDB_API_KEY` and/or `OMDB_API_KEY` in the shell or `cineagent/.env` for the CLI. The web launcher also checks the root `.env`. Use `EMBEDDINGS=local` to store MiniLM vectors. The first load requires the model files. If starting with no real catalog, run `python -m scripts.seed --pages 1` with a TMDB key to initialize it and import a first batch.
+
+- Try `Find TV show "Severance" (2022)`, then `Summarize Severance`. Use quotes and an optional release year for precise lookups. A local title hit skips the provider. Multiple matches need a more specific title or year for a citation.
+- Named searches, summaries and recommendation seeds can fetch missing titles. TMDB discovery can fill short result lists using supported filters such as year, genre and language. A lookup considers one page with at most four TMDB detail requests. Providers are paced, and successful discovery expansions have a one-hour cooldown for the same filters. Outages leave existing results available.
+- CineAgent screens provider text, caches the overview vector by model and content, and saves the title with its available credits, genres and sources in SQLite. It rechecks results against local filters. A title without usable plot text cannot be imported. OMDb-only records may lack normalized language or country. Existing records are not automatically refreshed.
+- Set `CINE_LIVE=0` to disable catalog calls. The HTTP chat field `live: false` disables them per turn. An explicit `model: "offline"` defaults to local catalog access unless `live: true` is also supplied. The synthetic database never makes provider calls.
+
 ## Run the sample
 
 Start in `cineagent/` with a Python 3.11+ virtual environment active. The first install requires package access. No API keys or real data are needed.
@@ -38,7 +47,7 @@ python -m scripts.seed_sample
 python -m cineagent.channels.cli --offline --db data/sample.db
 ```
 
-The offline switch uses the mock parser and hashed word vectors. For learned semantic search, install the local model dependencies and run the scripted conversation.
+The offline switch disables live providers and remote model calls. It uses the local parser and cached MiniLM when available, falling back to hashed word vectors when the model has not been downloaded. To install the local model dependencies and run the scripted conversation, use the following commands.
 
 ```sh
 python -m pip install -e ".[local]"
@@ -86,7 +95,7 @@ Run `make lint`, `make test` and `make eval` after installing both extras. Pytho
 
 | Check | Measured result |
 |---|---|
-| pytest and lint | 82 passed, Ruff and Black passed (including simulated sign-in and model responses) |
+| pytest and lint | 115 passed, Ruff and Black passed (including simulated sign-in and model responses) |
 | Mock parsing exact matches | 20/20 and 68/68 extended |
 | Mock routing | 20/20 |
 | MiniLM precision@5, warm p95 | 100%, 38.27 ms |

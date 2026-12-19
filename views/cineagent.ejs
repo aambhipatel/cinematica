@@ -24,6 +24,10 @@
             <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">Manage usage ↗</a>
         </div>
         <p id="ca-notice">ChatGPT receives your questions, recent turns and catalog context. Eligible requests use your plan or credits.</p>
+        <label id="ca-catalog" hidden>
+            <input type="checkbox" id="ca-live" data-enabled="<%= typeof catalogAvailable !== 'undefined' && catalogAvailable %>">
+            Look up missing titles on TMDB / OMDb
+        </label>
     </section>
     <div id="ca-scroll">
         <section id="ca-empty">

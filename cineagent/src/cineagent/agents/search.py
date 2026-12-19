@@ -1,8 +1,8 @@
 from pydantic import ValidationError
 
-from cineagent.db.query_builder import search
 from cineagent.db.store import connect
 from cineagent.orchestrator.trace import step
+from cineagent.retrieval.live import expand, lookup
 
 from .base import Agent, AgentResult, standalone
 from .parser import Filters, Parser
@@ -54,9 +54,12 @@ class Search(Agent):
         if filters.topic:
             from cineagent.retrieval.index import semantic
 
-            return listing(session, semantic(self.db, filters))
+            rows = semantic(self.db, filters)
+            if expand(self.db, filters, (filters.limit or 10) - len(rows)):
+                rows = semantic(self.db, filters)
+            return listing(session, rows)
         step("SQLite / indexed title search")
-        return listing(session, search(self.db, filters))
+        return listing(session, lookup(self.db, filters))
 
 
 if __name__ == "__main__":

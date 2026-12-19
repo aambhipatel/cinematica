@@ -5,6 +5,7 @@ import re
 from cineagent.db.store import connect, query
 from cineagent.orchestrator.trace import step
 from cineagent.retrieval.index import Index
+from cineagent.retrieval.live import named
 from cineagent.safety.content import suspicious
 
 from .base import Agent, AgentResult, standalone
@@ -26,6 +27,17 @@ def chunks(text, size=80, overlap=16):
 
 def resolve(db, message, session):
     """Resolve a named work before retrieval to avoid citing a different film."""
+    exact = re.fullmatch(
+        r"(?:summarize|tell me about|what is the plot of|what is the story of|what happens in)\s+(.+)",
+        message,
+        re.IGNORECASE,
+    )
+    exact = exact or re.fullmatch(r"what is (.+) about[?.]?", message, re.IGNORECASE)
+    if exact and not re.fullmatch(
+        r"(?:it|that (?:film|show)|the \w+ one)[?.]?", exact[1], re.IGNORECASE
+    ):
+        rows = named(db, exact[1])
+        return rows[0] if len(rows) == 1 else None
     if re.search(
         r"\b(?:the (?:first|second|third|last) one|it|that film|that show)\b",
         message,
@@ -36,9 +48,7 @@ def resolve(db, message, session):
             return ref
     quoted = re.search(r'"([^"]+)"', message)
     if quoted:
-        found = query(
-            db, "SELECT id,title FROM titles WHERE title=? LIMIT 2", (quoted[1],)
-        )
+        found = named(db, quoted[1])
     else:
         # Match complete names, including the number in synthetic titles.
         normalized = " " + re.sub(r"[?!.,]+", " ", message.lower()) + " "

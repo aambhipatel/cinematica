@@ -12,6 +12,7 @@ Name = Annotated[str, Field(min_length=1, max_length=120)]
 class Filters(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
     type: Literal["movie", "tv"] | None = None
+    title: Name | None = None
     genres: list[Name] | None = Field(None, max_length=12)
     year_min: Year | None = None
     year_max: Year | None = None

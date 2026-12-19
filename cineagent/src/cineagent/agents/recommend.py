@@ -7,6 +7,7 @@ from cineagent.db.query_builder import PROJECTION
 from cineagent.db.store import connect, query
 from cineagent.orchestrator.trace import step
 from cineagent.retrieval.index import Index, catalog
+from cineagent.retrieval.live import expand, named
 from cineagent.safety.content import suspicious
 
 from .base import Agent, AgentResult, standalone
@@ -50,9 +51,12 @@ class Recommend(Agent):
 
     def rank(self, filters, seed=None, description=None, excluded=()):
         skip = {name.casefold() for name in excluded}
+        pool = catalog(self.db, filters)
+        if expand(self.db, filters, (filters.limit or 5) - len(pool)):
+            pool = catalog(self.db, filters)
         rows = [
             r
-            for r in catalog(self.db, filters)
+            for r in pool
             if (not seed or r["id"] != seed["id"]) and r["title"].casefold() not in skip
         ]
         if not rows:
@@ -82,8 +86,8 @@ class Recommend(Agent):
         if match:
             step("Seed lookup / resolve reference and fetch title")
             target = match[1].strip(' "?.')
-            if re.search(
-                r"^(?:the )?(?:first|second|third|fourth|fifth|last|\d+\w\w|that|this|it)\b",
+            if re.fullmatch(
+                r"(?:the )?(?:first|second|third|fourth|fifth|last|\d+\w\w|that|this|it)(?: one| film| movie| show)?",
                 target,
                 re.IGNORECASE,
             ):
@@ -94,11 +98,7 @@ class Recommend(Agent):
                     else []
                 )
             else:
-                found = query(
-                    self.db,
-                    PROJECTION + " WHERE t.title=? ORDER BY t.id LIMIT 2",
-                    (target,),
-                )
+                found = named(self.db, target)
                 filters = Filters()
             if len(found) != 1:
                 return AgentResult("Which single title should I use as the seed?")

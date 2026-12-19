@@ -260,6 +260,9 @@ flowchart LR
     Node -->|Validated JSON + server session_id| Agent
     Agent --> Core
     Core --> DB
+    Core -->|Missing title or too few matches| Providers[TMDB and OMDb]
+    Providers -->|Screen metadata and plot| Encoder[Local MiniLM]
+    Encoder -->|Persist title and vector| DB
     CLI --> Core
 ```
 
@@ -271,11 +274,21 @@ npm run dev:all
 
 `npm run dev:all` starts Node and FastAPI on loopback using `cineagent/.venv` when present. The launcher reads `AGENT_URL` from the shell or root `.env`. For local launches it shares one token, preferring the shell, root `.env`, then `cineagent/.env`, and generates a temporary token if none is set. A remote URL skips the local Python process. The web app remains usable during an assistant outage.
 
-On localhost, open **Ask CineAgent** and choose **Continue with ChatGPT**. Complete consent in your default browser and return to the panel. Pick an available model or select **Offline** for local rules. ChatGPT receives your prompt, recent turns and selected catalog context. Eligible calls use plan allowance or credits. Exact catalog requests can still run locally. A failed plan request never switches to API billing.
+On localhost, open **Ask CineAgent** and choose **Continue with ChatGPT**. Complete consent in your default browser and return to the panel. Pick an available model or select **Local rules**. ChatGPT receives your prompt, recent turns and selected catalog context. Eligible calls use plan allowance or credits. Exact catalog requests can still run locally. A failed plan request never switches to API billing.
 
 The desktop sign-in flow requires Node, Python and your browser on the same machine. It is disabled in Compose. Credentials stay in Python memory, scoped to the browser session. **Sign out** disconnects the plan. **Clear chat** also disconnects and clears history. Sign in again after a restart or 30 minutes of inactivity. See [OpenAI's plan usage guide](https://developers.openai.com/siwc/token-sharing-open-source).
 
 The local `dev:all` terminal displays a timed route for each message. Set `CINE_TRACE=0` in the shell before launch to disable it.
+
+### Try live catalog expansion
+
+With a real catalog, the [local embedding dependencies](cineagent/README.md#choose-a-catalog), and a configured catalog key, the panel offers **Look up missing titles on TMDB / OMDb**. This switch works independently of ChatGPT.
+
+1. Leave lookup enabled and ask `Find movie "The Station Agent" (2003)`. On a miss, the panel reports how many titles were saved.
+2. Uncheck lookup and use local rules. Ask `Summarize The Station Agent` or `Recommend movies like The Station Agent`. The terminal shows local retrieval. The records also survive a restart and **Clear chat**.
+3. Re-enable lookup and try `Find 2 French drama movies from 2008`. If there are too few matches, CineAgent can discover more titles on TMDB, then reapply the original SQLite filters.
+
+Only the real catalog expands. Synthetic samples and the isolated Compose service stay local. The shared catalog contains titles, available credits, source text and local overview vectors. Catalog providers receive search terms such as titles, people and filter values. Free-form semantic queries rank stored descriptions locally. The catalog grows on demand and remains incomplete, so analytics describe stored titles only.
 
 ### Run with Docker Compose
 
@@ -292,6 +305,8 @@ Compose prefers `cineagent/data/real.db`, then `cineagent/data/sample.db`. With 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `AGENT_URL` | `http://127.0.0.1:8001` | Upstream FastAPI base URL used by `agent-proxy.js`. |
+| `CINE_LIVE` | `1` | Set to `0` to block CineAgent catalog requests even if the panel asks for live lookup. |
+| `TMDB_API_KEY`, `OMDB_API_KEY` | Optional | Local `dev:all` uses shell values, then `cineagent/.env`, then root `.env`. TMDB supports title lookup and discovery. OMDb provides a title fallback. |
 | `AGENT_PROXY_TIMEOUT_MS` | `35000` | Node request timeout in ms. `AGENT_TIMEOUT_MS` is the legacy fallback. |
 | `AGENT_TOKEN` | Optional | Shared service credential. Set the same value for separate launches. |
 | `AGENT_RATE_LIMIT` | `30` | Per-IP requests per minute on `/api/agent/*`. |
@@ -312,7 +327,7 @@ The interactive CLI remains available (`cineagent/README.md`). Watchlist email a
 
 The JS suite mocks external HTTP globally and uses dummy test credentials, so it does not need real API keys or a local `.env` file. It covers search and episode validation, provider mapping/fallbacks, failure isolation, rate limits, telemetry, health checks, Oscar indexing, TV calculations, cache behavior, proxy session/origin/rate-limit/error handling, and JSDOM chat UI security and draft flows.
 
-The latest offline run passed 172 Node tests across eight suites and 102 Python tests, including the new awards and security tests. An earlier clean checkout of [`3b295f7`](https://github.com/aambhipatel/cinematica/commit/3b295f7d88b74e83048cab509a5ac11fafb0a50d) passed 99 Node tests and 97 Python tests. The [Node and Docker workflow](https://github.com/aambhipatel/cinematica/actions/runs/50443363287) and [CineAgent workflow](https://github.com/aambhipatel/cinematica/actions/runs/50443363310) both passed for that commit.
+The latest offline run passed 174 Node tests across eight suites and 115 Python tests, including live catalog fallback, duplicate prevention, and offline retrieval. An earlier clean checkout of [`3b295f7`](https://github.com/aambhipatel/cinematica/commit/3b295f7d88b74e83048cab509a5ac11fafb0a50d) passed 99 Node tests and 97 Python tests. The [Node and Docker workflow](https://github.com/aambhipatel/cinematica/actions/runs/50443363287) and [CineAgent workflow](https://github.com/aambhipatel/cinematica/actions/runs/50443363310) both passed for that commit.
 
 GitHub Actions runs tests and gates a Docker build on their success. Its current matrix lists Node 18, 20, and 22; this is not the local runtime requirement, and lru-cache 11 declares support for Node 20 or Node 22 and newer. Use Node 22 or 24 for local development.
 
@@ -328,6 +343,8 @@ GitHub Actions runs tests and gates a Docker build on their success. Its current
 
 #### CineAgent
 
+- Added local-first retrieval for movies and shows. Missing titles and sparse filtered searches can expand the catalog with TMDB and OMDb. The panel shows how many titles were saved and lets you turn live lookup off.
+- Added browser sign-in for ChatGPT on localhost, account-specific model selection, and per-request agent timelines in `npm run dev:all`.
 - Added [Ask CineAgent](#cineagent-assistant) across the site. The keyboard-accessible panel supports linked title cards, expandable source quotes, and tab-scoped history. On small screens it fills the display.
 - Added natural-language catalog search, follow-up filters, and SQL analytics. Validated filters produce parameterized SQLite queries capped at 50 titles. Sessions expire after inactivity.
 - Combined structured filters with local MiniLM similarity for recommendations. Each suggestion includes comparable titles. Knowledge answers cite retrieved passages and decline questions with insufficient evidence.

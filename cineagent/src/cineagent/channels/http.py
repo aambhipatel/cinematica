@@ -26,6 +26,7 @@ from cineagent.llm import llm
 from cineagent.llm.signin import PlanError
 from cineagent.orchestrator.router import Orchestrator
 from cineagent.orchestrator.trace import timeline
+from cineagent.retrieval import live
 
 log = logging.getLogger("uvicorn.error.cineagent")
 TIMEOUT = float(
@@ -57,6 +58,8 @@ async def lifespan(app: FastAPI):
         if accounts.enabled():
             mode = "offline until ChatGPT sign-in"
         log.info("CineAgent web | %s | live routing trace enabled", mode)
+    if accounts.enabled():
+        llm.warm_up()
 
     # Requests drain via Uvicorn's --timeout-graceful-shutdown; SQLite connections
     # open and close per request under WAL mode.
@@ -90,6 +93,7 @@ class SessionRequest(BaseModel):
 
 
 class Chat(SessionRequest):
+    live: bool | None = None
     model: str | None = Field(None, min_length=1, max_length=128)
     message: str = Field(min_length=1, max_length=1000, pattern=r"\S")
 
@@ -282,9 +286,20 @@ def dispatch(action, payload, deadline):
             if time.monotonic() >= deadline:
                 raise TimeoutError
             if action == "chat":
+                use_catalog = (
+                    payload.live
+                    if payload.live is not None
+                    else payload.model != "offline"
+                )
                 try:
-                    with accounts.selected(owner, payload.model):
-                        return chat_reply(db, bot, owner, payload)
+                    with (
+                        live.live_catalog(use_catalog) as turn,
+                        accounts.selected(owner, payload.model),
+                    ):
+                        reply = chat_reply(db, bot, owner, payload)
+                        if turn.added:
+                            reply["catalog_added"] = turn.added
+                        return reply
                 except PlanError:
                     return error(
                         409,

@@ -178,7 +178,9 @@ def main():
         help="Scripted conversation on the selected catalog",
     )
     parser.add_argument(
-        "--offline", action="store_true", help="Use test doubles for both models"
+        "--offline",
+        action="store_true",
+        help="Disable network and use cached local embeddings when available",
     )
     parser.add_argument("--db", help="SQLite catalog path, overriding CINE_DB")
     parser.add_argument(
@@ -204,8 +206,11 @@ def main():
         os.environ["EMBEDDINGS"] = "local"
     if args.demo or args.offline:
         os.environ["MOCK_LLM"] = "1"
+        os.environ["CINE_LIVE"] = "0"
     if args.offline:
-        os.environ["EMBEDDINGS"] = "mock"
+        os.environ["HF_HUB_OFFLINE"] = "1"
+        if not llm.has_cached_model():
+            os.environ["EMBEDDINGS"] = "mock"
     default = "data/real.db" if Path("data/real.db").is_file() else "data/sample.db"
     path = args.db or os.getenv("CINE_DB") or default
     if not Path(path).is_file():

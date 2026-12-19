@@ -18,6 +18,7 @@ def where(f: Filters) -> tuple[str, list]:
     clauses = []
     values = []
     for field, expression in [
+        ("title", "t.title = ?"),
         ("year_min", "t.year >= ?"),
         ("year_max", "t.year <= ?"),
         ("min_rating", "t.rating >= ?"),

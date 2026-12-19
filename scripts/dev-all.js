@@ -9,7 +9,7 @@ const venvPython = process.platform === 'win32'
     : path.join(agentDir, '.venv', 'bin', 'python');
 const python = fs.existsSync(venvPython) ? venvPython : (process.platform === 'win32' ? 'python' : 'python3');
 
-const { agentUrl, shared, local } = require('./agent-config')(root);
+const { agentUrl, shared, local, catalog } = require('./agent-config')(root);
 const agentHost = agentUrl.hostname === '[::1]' ? '::1' : agentUrl.hostname;
 const agentPort = agentUrl.port || '80';
 
@@ -30,7 +30,9 @@ const children = [];
 let stopping = false;
 
 function start(label, cmd, args, cwd) {
-    const child = spawn(cmd, args, { cwd, env: { ...process.env, ...shared }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const env = { ...process.env, ...shared };
+    if (label === 'agent') Object.assign(env, catalog);
+    const child = spawn(cmd, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
     children.push(child);
     prefix(child.stdout, label, process.stdout);
     prefix(child.stderr, label, process.stderr);
@@ -58,6 +60,9 @@ function shutdown(code = 0) {
 }
 
 if (local) shared.CINE_LOCAL_LOGIN = '1';
+if (local && catalog.CINE_LIVE !== '0' && (catalog.TMDB_API_KEY || catalog.OMDB_API_KEY)) {
+    shared.CINE_CATALOG_AVAILABLE = '1';
+}
 process.on('SIGINT', () => shutdown(0));
 process.on('SIGTERM', () => shutdown(0));
 

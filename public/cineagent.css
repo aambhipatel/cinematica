@@ -48,6 +48,9 @@ body:has(#ca-panel[open]) { overflow: hidden; }
 #ca-account #ca-login { color: var(--ca-gold); font-weight: 700; }
 #ca-account p, #ca-account a { color: var(--ca-muted); font-size: 12px; }
 #ca-account a { white-space: nowrap; text-decoration: underline; }
+#ca-catalog { display: flex; gap: 8px; align-items: center; margin-top: 8px; cursor: pointer; }
+#ca-live { accent-color: var(--ca-gold); }
+.ca-cache { display: block; color: var(--ca-muted); margin-bottom: 4px; }
 #ca-model { min-width: 0; flex: 1; padding: 7px; background: var(--ca-raised); color: inherit; border: 1px solid var(--ca-border); border-radius: 8px; }
 #ca-status::before { content: '●'; margin-right: 6px; color: var(--ca-muted); }
 #ca-account[data-live="true"] #ca-status::before { color: #72d6ac; }

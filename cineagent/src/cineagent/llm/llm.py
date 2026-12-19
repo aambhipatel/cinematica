@@ -186,15 +186,16 @@ def local_model(cached_only=False):
         return _model
 
 
+def has_cached_model():
+    cache = Path(os.getenv("MODEL_CACHE", "data/hf/hub"))
+    return (
+        cache / "models--sentence-transformers--all-MiniLM-L6-v2" / "snapshots"
+    ).is_dir()
+
+
 def warm_up():
     """Overlap cached CPU model loading with sign-in. Never download on startup."""
-    cache = Path(os.getenv("MODEL_CACHE", "data/hf/hub"))
-    if (
-        backend() != "local"
-        or not (
-            cache / "models--sentence-transformers--all-MiniLM-L6-v2" / "snapshots"
-        ).is_dir()
-    ):
+    if backend() != "local" or not has_cached_model():
         return
 
     def load():

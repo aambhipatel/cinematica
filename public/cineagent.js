@@ -22,11 +22,19 @@
     let checking = false;
     let poll;
     account.hidden = !local;
+    const liveLookup = get('live');
+    const hasCatalog = local && liveLookup.dataset.enabled === 'true';
+    get('catalog').hidden = !hasCatalog;
+    liveLookup.checked = hasCatalog && state.live !== false;
+    liveLookup.addEventListener('change', () => {
+        state.live = liveLookup.checked;
+        showMode();
+    });
 
     function showMode() {
         const live = model.value && model.value !== 'offline';
         account.dataset.live = String(!!live);
-        get('status').textContent = live ? 'Using ChatGPT plan' : 'Offline';
+        get('status').textContent = live ? 'Using ChatGPT plan' : liveLookup.checked ? 'Local parser' : 'Offline';
         state.model = model.value || 'offline';
         save();
     }
@@ -43,7 +51,7 @@
         model.replaceChildren();
         if (connected) {
             for (const [id, label] of info.models) model.add(new Option(label, id));
-            model.add(new Option('Offline · local rules', 'offline'));
+            model.add(new Option('Local rules', 'offline'));
             if ([...model.options].some(o => o.value === state.model)) model.value = state.model;
             try {
                 if (!localStorage.getItem('cineagent.welcomed')) {
@@ -129,6 +137,10 @@
         if (turn.user) node.textContent = turn.user;
         else {
             node.append(element('strong', 'ca-name', 'CineAgent'));
+            if (turn.catalog_added) {
+                const count = turn.catalog_added;
+                node.append(element('small', 'ca-cache', count + (count === 1 ? ' title' : ' titles') + ' saved for offline use'));
+            }
             const rows = turn.results || [];
             const citations = turn.citations || [];
             // The CLI prints a numbered list. Keep any introductory prose above the cards.
@@ -254,6 +266,7 @@
         input.style.height = '';
         append({ user: message });
         const payload = local ? { message, model: model.value || 'offline' } : { message };
+        if (local) payload.live = liveLookup.checked;
         request('chat', payload, result => {
             if (result.results?.length) state.watchlist = true;
             else if (result.reply === 'No titles match those filters.') state.watchlist = false;
@@ -319,7 +332,7 @@
         request('session/clear', {}, () => {
             clearTimeout(poll);
             if (local) renderAccount({ state: 'offline' });
-            state = { turns: [], draft: null };
+            state = { turns: [], draft: null, live: liveLookup.checked };
             editing = false;
             input.value = '';
             input.style.height = '';

@@ -10,10 +10,9 @@ from cineagent.agents.base import AgentResult
 from cineagent.agents.general import context
 from cineagent.agents.parser import GENRES, offline
 from cineagent.db.filters import Filters
-from cineagent.db.query_builder import PROJECTION
-from cineagent.db.store import query
 from cineagent.llm.llm import generate
 from cineagent.orchestrator.trace import step
+from cineagent.retrieval.live import named
 from cineagent.safety.content import suspicious
 
 
@@ -44,7 +43,7 @@ Supply the FULL resulting filters for search or recommendations. Keep previous c
 Use null for unused fields. Use inclusive year and runtime bounds, ISO lowercase language and uppercase country.
 Only explicit hard constraints belong in genres (lowercase, all must match). For a varied lineup set varied true,
 genres null. Use topic for a concise positive story or mood description, under 120 characters, not title metadata.
-Use favorite for a single liked seed title, exclude for already seen or disliked titles, otherwise null and [].
+Use title only for exact title searches. Use favorite for a single liked seed title, exclude for already seen or disliked titles, otherwise null and [].
 Never invent personal history. Give the requested limit up to 50. Preserve spoiler and taste preferences.
 For general only, answer concisely in discussion, without tools, invented citations, spoilers for other works,
 or claims of private/live access. Acknowledge uncertainty. Otherwise discussion must be null.
@@ -104,9 +103,7 @@ def recommend(agent, message, session, decision):
     seed = None
     if decision.favorite:
         step("SQLite / look up seed title")
-        matches = query(
-            agent.db, PROJECTION + " WHERE t.title=? LIMIT 2", (decision.favorite,)
-        )
+        matches = named(agent.db, decision.favorite)
         if len(matches) > 1:
             return AgentResult(
                 "Several titles share that name. Please specify a different seed."
@@ -152,11 +149,8 @@ def direct(bot, message, session):
     )
     if match:
         step("Router / check for an exact recommendation seed")
-        found = query(
-            bot.agents["recommend"].db,
-            "SELECT title FROM titles WHERE title=? LIMIT 2",
-            (match[2].strip('"'),),
-        )
+        target = message.strip(" ?.")[match.start(2) :]
+        found = named(bot.agents["recommend"].db, target)
         if len(found) == 1:
             step("Recommendation agent / exact seed and type")
             decision = Decision(
@@ -164,7 +158,7 @@ def direct(bot, message, session):
                 confidence=1,
                 filters=Filters(type="tv" if match[1] == "tv shows" else "movie"),
                 question=message,
-                favorite=found[0]["title"],
+                favorite=target,
                 exclude=[],
                 varied=False,
             )
@@ -174,11 +168,7 @@ def direct(bot, message, session):
     if phrase.startswith("summarize "):
         title = message.strip(" ?.")[10:].strip('"')
         step("Router / check for an exact title")
-        found = query(
-            bot.agents["knowledge"].db,
-            "SELECT id FROM titles WHERE title=? LIMIT 2",
-            (title,),
-        )
+        found = named(bot.agents["knowledge"].db, title)
         if len(found) == 1:
             step("Knowledge agent / local summary")
             answer = bot.agents["knowledge"].handle(message, session)

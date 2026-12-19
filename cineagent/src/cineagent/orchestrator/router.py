@@ -11,13 +11,14 @@ from cineagent.agents.base import Agent, AgentResult
 from cineagent.agents.email import Email
 from cineagent.agents.general import General
 from cineagent.agents.knowledge import Knowledge
-from cineagent.agents.parser import offline
+from cineagent.agents.parser import NO_FILTERS, offline
 from cineagent.agents.recommend import Recommend
 from cineagent.agents.search import Search
 from cineagent.llm.llm import generate, using_plan
 from cineagent.memory.session import Memory
 from cineagent.orchestrator.conversation import respond
 from cineagent.orchestrator.trace import step
+from cineagent.retrieval.live import title_filters
 from cineagent.safety.content import suspicious
 
 
@@ -106,6 +107,39 @@ class Orchestrator(Agent):
                 "I don't have their viewing history. Which titles did they mention?",
                 {"route": "unclear"},
             )
+        exact = re.fullmatch(
+            r"(?:find|look up|search for|show me)\s+(?:(?:the )?(movie|film|tv show|series)\s+)?(.+)",
+            message,
+            re.IGNORECASE,
+        )
+        if exact and (
+            exact[2].startswith(('"', "“"))
+            or exact[1]
+            or message.lower().startswith("look up ")
+            or re.search(r"\s\(\d{4}\)[?.]?$", exact[2])
+            or (
+                message.lower().startswith(("find ", "search for "))
+                and not re.match(
+                    r"(me|my|a|some|similar|any|something)\b", exact[2], re.IGNORECASE
+                )
+                and offline(exact[2]).reason == NO_FILTERS
+                and len(exact[2].split()) <= 6
+            )
+        ):
+            kind = {
+                "movie": "movie",
+                "film": "movie",
+                "tv show": "tv",
+                "series": "tv",
+            }.get((exact[1] or "").lower())
+            try:
+                filters = title_filters(exact[2], kind)
+            except ValueError:
+                return AgentResult("Please specify a title and optional release year.")
+            step("Search agent / exact title lookup")
+            answer = self.agents["search"].run(filters, session)
+            answer.data["route"] = "search"
+            return answer
         if using_plan():
             return respond(self, message, session)
         step("Router / classify intent")

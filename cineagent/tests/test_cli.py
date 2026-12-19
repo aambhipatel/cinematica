@@ -20,6 +20,24 @@ def test_catalog_selection(tmp_path, monkeypatch, capsys):
     assert "sample catalog" in capsys.readouterr().out
 
 
+def test_offline_reuses_cached_minilm_without_catalog_access(db, monkeypatch):
+    import os
+
+    from cineagent.channels import cli
+
+    monkeypatch.setenv("CINE_LIVE", "1")
+    monkeypatch.setenv("HF_HUB_OFFLINE", "0")
+    monkeypatch.setenv("EMBEDDINGS", "local")
+    monkeypatch.setattr(cli.llm, "has_cached_model", lambda: True)
+    monkeypatch.setattr(cli.llm, "warm_up", lambda: None)
+    monkeypatch.setattr("builtins.input", lambda _: "/quit")
+    monkeypatch.setattr("sys.argv", ["cli", "--offline"])
+    cli.main()
+    assert os.environ["CINE_LIVE"] == "0"
+    assert os.environ["HF_HUB_OFFLINE"] == "1"
+    assert cli.llm.backend() == "local"
+
+
 def test_loop(db, monkeypatch, capsys):
     bot = Orchestrator(db)
     messages = iter(["/help", "top 2 movies", "only after 2000", "/draft", "/quit"])

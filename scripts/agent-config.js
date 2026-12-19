@@ -17,5 +17,14 @@ module.exports = function agentConfig(root, env = process.env) {
     } else if (token) {
         shared.AGENT_TOKEN = token;
     }
-    return { agentUrl, shared, local };
+    // Pass only catalog settings to the Python child, never the entire web .env.
+    const catalog = {};
+    if (local) {
+        const agent = read('cineagent');
+        for (const key of ['TMDB_API_KEY', 'OMDB_API_KEY', 'CINE_LIVE']) {
+            const value = env[key] || agent[key] || web[key];
+            if (value && !value.startsWith('your_')) catalog[key] = value;
+        }
+    }
+    return { agentUrl, shared, local, catalog };
 };
