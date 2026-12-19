@@ -271,7 +271,11 @@ npm run dev:all
 
 `npm run dev:all` starts Node and FastAPI on loopback using `cineagent/.venv` when present. The launcher reads `AGENT_URL` from the shell or root `.env`. For local launches it shares one token, preferring the shell, root `.env`, then `cineagent/.env`, and generates a temporary token if none is set. A remote URL skips the local Python process. The web app remains usable during an assistant outage.
 
-The local `dev:all` terminal displays the model mode and a timed route for each chat message. Each line includes a short request ID so overlapping conversations can be followed separately. Set `CINE_TRACE=0` in the shell before launch to disable it. Offline mock mode uses local rules. Browser sign-in for ChatGPT is available through the [interactive CLI](cineagent/README.md#continue-with-chatgpt) and does not transfer to the web service.
+On localhost, open **Ask CineAgent** and choose **Continue with ChatGPT**. Complete consent in your default browser and return to the panel. Pick an available model or select **Offline** for local rules. ChatGPT receives your prompt, recent turns and selected catalog context. Eligible calls use plan allowance or credits. Exact catalog requests can still run locally. A failed plan request never switches to API billing.
+
+The desktop sign-in flow requires Node, Python and your browser on the same machine. It is disabled in Compose. Credentials stay in Python memory, scoped to the browser session. **Sign out** disconnects the plan. **Clear chat** also disconnects and clears history. Sign in again after a restart or 30 minutes of inactivity. See [OpenAI's plan usage guide](https://developers.openai.com/siwc/token-sharing-open-source).
+
+The local `dev:all` terminal displays a timed route for each message. Set `CINE_TRACE=0` in the shell before launch to disable it.
 
 ### Run with Docker Compose
 

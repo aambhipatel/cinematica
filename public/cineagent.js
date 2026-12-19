@@ -15,6 +15,79 @@
         if (Array.isArray(saved?.turns)) state = saved;
     } catch { /* Storage may be disabled in private browsing. */ }
 
+    const account = get('account');
+    const local = account.dataset.enabled === 'true';
+    const model = get('model');
+    const notice = get('notice').textContent;
+    let checking = false;
+    let poll;
+    account.hidden = !local;
+
+    function showMode() {
+        const live = model.value && model.value !== 'offline';
+        account.dataset.live = String(!!live);
+        get('status').textContent = live ? 'Using ChatGPT plan' : 'Offline';
+        state.model = model.value || 'offline';
+        save();
+    }
+
+    function renderAccount(info) {
+        const connected = info.state === 'connected';
+        const pending = info.state === 'pending';
+        get('login').hidden = connected || pending;
+        get('logout').hidden = !connected && !pending;
+        get('logout').textContent = pending ? 'Cancel' : 'Sign out';
+        get('options').hidden = !connected;
+        get('notice').hidden = connected;
+        get('notice').textContent = notice;
+        model.replaceChildren();
+        if (connected) {
+            for (const [id, label] of info.models) model.add(new Option(label, id));
+            model.add(new Option('Offline · local rules', 'offline'));
+            if ([...model.options].some(o => o.value === state.model)) model.value = state.model;
+            try {
+                if (!localStorage.getItem('cineagent.welcomed')) {
+                    window.alert('You’re using your ChatGPT plan. Eligible requests use your plan or credits. Manage usage in ChatGPT settings.');
+                    localStorage.setItem('cineagent.welcomed', '1');
+                }
+            } catch { /* Account controls also work with storage disabled. */ }
+        } else if (pending) {
+            get('status').textContent = 'Signing in…';
+            get('notice').textContent = 'Finish signing in in your default browser, then return here.';
+            if (panel.open) poll = setTimeout(() => syncAccount('status'), 4000);
+            return;
+        } else if (info.state === 'failed' || info.state === 'busy') {
+            get('notice').textContent = info.state === 'busy' ? 'Another sign-in is in progress.' :
+                'Sign-in failed. Check plan sharing and your connection, then retry.';
+        }
+        showMode();
+    }
+
+    async function syncAccount(action) {
+        if (!local || checking) return;
+        clearTimeout(poll);
+        checking = true;
+        if (action === 'login') delete state.model;
+        controls();
+        try {
+            const response = await fetch('/api/agent/account', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action })
+            });
+            if (!response.ok) throw new Error();
+            renderAccount(await response.json());
+        } catch {
+            get('notice').hidden = false;
+            get('notice').textContent = 'Could not check your connection. Reopen chat to retry.';
+        } finally {
+            checking = false;
+            controls();
+        }
+    }
+    model.addEventListener('change', showMode);
+    get('login').addEventListener('click', () => syncAccount('login'));
+    get('logout').addEventListener('click', () => syncAccount('logout'));
+
     function save() {
         state.open = panel.open;
         try { sessionStorage.setItem(storageKey, JSON.stringify(state)); } catch { /* In-memory only. */ }
@@ -91,12 +164,13 @@
     }
 
     function controls() {
-        get('submit').disabled = busy || editing || !input.value.trim();
-        get('clear').disabled = busy;
-        get('create').disabled = busy;
+        account.inert = busy || checking;
+        get('submit').disabled = busy || checking || editing || !input.value.trim();
+        get('clear').disabled = busy || checking;
+        get('create').disabled = busy || checking;
         get('create').hidden = !!state.draft || !state.watchlist;
         get('wait').hidden = !busy;
-        get('examples').querySelectorAll('button').forEach(b => { b.disabled = busy; });
+        get('examples').querySelectorAll('button').forEach(b => { b.disabled = busy || checking; });
     }
 
     function renderDraft() {
@@ -175,11 +249,12 @@
 
     function chat(text) {
         const message = text.trim();
-        if (!message || busy || editing) return;
+        if (!message || busy || checking || editing) return;
         input.value = '';
         input.style.height = '';
         append({ user: message });
-        request('chat', { message }, result => {
+        const payload = local ? { message, model: model.value || 'offline' } : { message };
+        request('chat', payload, result => {
             if (result.results?.length) state.watchlist = true;
             else if (result.reply === 'No titles match those filters.') state.watchlist = false;
             if (result.pending_draft) {
@@ -192,6 +267,7 @@
 
     function open() {
         panel.showModal();
+        syncAccount('status');
         get('open').setAttribute('aria-expanded', 'true');
         input.focus();
         scroll.scrollTop = scroll.scrollHeight;
@@ -199,6 +275,7 @@
     }
 
     function close() {
+        clearTimeout(poll);
         panel.close();
         get('open').setAttribute('aria-expanded', 'false');
         get('open').focus();
@@ -215,7 +292,7 @@
             close();
         }
         if (event.key !== 'Tab') return;
-        const items = [...panel.querySelectorAll('button:enabled,textarea,a[href]')]
+        const items = [...panel.querySelectorAll('button:enabled,textarea,a[href],select')]
             .filter(node => !node.closest('[hidden],[inert]'));
         const edge = event.shiftKey ? items[0] : items.at(-1);
         if (document.activeElement === edge) {
@@ -240,6 +317,8 @@
     get('clear').addEventListener('click', () => {
         if (busy) return;
         request('session/clear', {}, () => {
+            clearTimeout(poll);
+            if (local) renderAccount({ state: 'offline' });
             state = { turns: [], draft: null };
             editing = false;
             input.value = '';

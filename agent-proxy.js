@@ -10,7 +10,8 @@ const fail = (res, status, code, message) => res.status(status).json({ error: { 
 
 // Keep the upstream path and payload allowlists together. Nothing in a request selects a host.
 const endpoints = {
-    '/chat': ['message'],
+    '/chat': ['message', 'model'],
+    '/account': ['action'],
     '/email/draft': ['body'],
     '/email/edit': ['draft_id', 'body', 'revision'],
     '/email/approve': ['draft_id', 'revision'],
@@ -51,6 +52,11 @@ function createAgentProxy({
     router.use((req, res, next) => {
         res.set('Cache-Control', 'no-store');
         const expected = process.env.AGENT_ORIGIN || req.protocol + '://' + req.get('host');
+        if (process.env.CINE_LOCAL_LOGIN === '1' &&
+            (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) ||
+             !['localhost', '127.0.0.1', '[::1]'].includes(req.hostname))) {
+            return fail(res, 403, 'LOCAL_ONLY', 'Open CineAgent on localhost.');
+        }
         if (req.get('origin') !== expected) return fail(res, 403, 'ORIGIN_DENIED', 'Invalid request origin.');
         if (!req.is('application/json')) return fail(res, 415, 'INVALID_TYPE', 'JSON required.');
         next();

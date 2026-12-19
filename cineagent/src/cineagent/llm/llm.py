@@ -19,6 +19,7 @@ from cineagent.orchestrator.trace import step
 from .signin import RESOURCE, PlanError
 
 active_plan = ContextVar("active_plan", default=None)
+offline = ContextVar("offline", default=False)
 active_deadline = ContextVar("active_deadline", default=None)
 RETRYABLE_STATUSES = {408, 429, 500, 502, 503, 504}
 LLM_CLIENT_TIMEOUT_S = float(os.getenv("LLM_CLIENT_TIMEOUT_S", "25"))
@@ -42,7 +43,7 @@ def plan_session(plan):
 
 
 def using_plan():
-    return active_plan.get() is not None and os.getenv("MOCK_LLM") != "1"
+    return active_plan.get() is not None and not offline.get()
 
 
 def plan_error(status, request_id="", code=""):
@@ -341,6 +342,8 @@ def strict_schema(model):
 
 
 def uses_mock():
+    if offline.get():
+        return True
     key = os.getenv(os.getenv("LLM_PROVIDER", "openai").upper() + "_API_KEY")
     return os.getenv("MOCK_LLM", "1" if not key else "0") == "1"
 

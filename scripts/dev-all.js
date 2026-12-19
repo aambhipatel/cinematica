@@ -57,6 +57,7 @@ function shutdown(code = 0) {
     }
 }
 
+if (local) shared.CINE_LOCAL_LOGIN = '1';
 process.on('SIGINT', () => shutdown(0));
 process.on('SIGTERM', () => shutdown(0));
 

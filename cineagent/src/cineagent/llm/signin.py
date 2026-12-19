@@ -101,7 +101,7 @@ class Callback(BaseHTTPRequestHandler):
         self.wfile.write(message.encode())
 
 
-def browser_code(host, client, nonce, verifier, consent):
+def browser_code(host, client, nonce, verifier, consent, cancelled=None):
     with HTTPServer(("127.0.0.1", 0), Callback) as server:
         server.host = "127.0.0.1:" + str(server.server_port)
         server.client = client
@@ -118,6 +118,8 @@ def browser_code(host, client, nonce, verifier, consent):
             )
         deadline = time.monotonic() + 600
         while server.result is None:
+            if cancelled and cancelled.is_set():
+                raise PlanError("Sign-in cancelled.")
             if time.monotonic() >= deadline:
                 raise PlanError("Browser sign-in timed out. Start again.")
             server.handle_request()
@@ -210,7 +212,7 @@ class Plan:
             self.expires = 0
 
 
-def sign_in(new=False, consent=False):
+def sign_in(new=False, consent=False, *, interactive=True, cancelled=None):
     """Remember public registrations per workspace, without saving any bearer tokens."""
     config_root = os.getenv("LOCALAPPDATA") or os.getenv("XDG_CONFIG_HOME")
     folder = (
@@ -245,7 +247,7 @@ def sign_in(new=False, consent=False):
     if len(clients) == 1 and not new:
         client = next(iter(clients))
         print("Using your saved registration. Use --new-account to switch accounts.")
-    elif clients and not new:
+    elif clients and not new and interactive:
         for i, cid in enumerate(clients, 1):
             print(f"{i}. Saved ChatGPT registration ending {cid[-6:]}")
         selected = (
@@ -263,8 +265,9 @@ def sign_in(new=False, consent=False):
     )
     nonce = secrets.token_urlsafe(32)
     verifier = secrets.token_urlsafe(64)
+    options = {"cancelled": cancelled} if cancelled else {}
     issued, code, redirect = browser_code(
-        saved["host"], client, nonce, verifier, consent
+        saved["host"], client, nonce, verifier, consent, **options
     )
     tokens = exchange(
         issued,
@@ -279,7 +282,7 @@ def sign_in(new=False, consent=False):
     clients[issued] = subject
     save()
     plan = Plan(issued, subject, tokens)
-    if not saved.get("welcomed"):
+    if interactive and not saved.get("welcomed"):
         print(
             "You're using your ChatGPT plan. Manage usage and app access in ChatGPT Settings > Usage."
         )

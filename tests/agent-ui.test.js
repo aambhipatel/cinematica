@@ -5,8 +5,9 @@ const script = fs.readFileSync('public/cineagent.js', 'utf8');
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
 let window, get, fetch;
-function mount(saved) {
-    window = new JSDOM(markup, { url: 'http://localhost/', runScripts: 'outside-only' }).window;
+function mount(saved, local = false) {
+    const html = local ? markup.replace(/data-enabled="[^"]*"/, 'data-enabled="true"') : markup;
+    window = new JSDOM(html, { url: 'http://localhost/', runScripts: 'outside-only' }).window;
     get = name => window.document.getElementById('ca-' + name);
     get('panel').showModal = function () { this.open = true; };
     get('panel').close = function () { this.open = false; };
@@ -96,6 +97,29 @@ test('a failed clear preserves the conversation for a retry', async () => {
     get('clear').click();
     await settle();
     expect(get('messages').textContent).toBe('');
+});
+
+test('local chat sends only the selected model and supports explicit offline mode', async () => {
+    window.close();
+    mount(null, true);
+    window.alert = jest.fn();
+    reply({ state: 'offline' });
+    get('open').click();
+    await settle();
+    reply({ state: 'connected', models: [['first', 'First'], ['second', 'Second']] });
+    get('login').click();
+    await settle();
+    expect(get('status').textContent).toBe('Using ChatGPT plan');
+    for (const id of ['second', 'offline']) {
+        get('model').value = id;
+        get('model').dispatchEvent(new window.Event('change'));
+        reply({ reply: 'ok' });
+        get('input').value = 'test';
+        get('compose').dispatchEvent(new window.Event('submit'));
+        await settle();
+        expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toEqual({ message: 'test', model: id });
+    }
+    expect(get('status').textContent).toBe('Offline');
 });
 
 test('upstream outage leaves the panel usable', async () => {

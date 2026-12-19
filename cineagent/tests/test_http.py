@@ -126,6 +126,40 @@ def test_web_timeline(client, monkeypatch, capsys):
     assert "Router / classify" not in capsys.readouterr().out
 
 
+def test_local_plan_is_bound_to_owner_and_model(client, monkeypatch):
+    from unittest.mock import Mock
+
+    from cineagent.channels import accounts
+    from cineagent.llm import llm
+
+    monkeypatch.setenv("CINE_LOCAL_LOGIN", "1")
+    monkeypatch.setenv("AGENT_TOKEN", "internal")
+    client.headers["X-Agent-Token"] = "internal"
+    plan = Mock()
+    monkeypatch.setattr(accounts.signin, "sign_in", lambda **kw: plan)
+    monkeypatch.setattr(llm, "models", lambda p: [("allowed", "Demo")])
+    assert post(client, "/account", action="login").json()["state"] == "pending"
+    for _ in range(50):
+        status = post(client, "/account", action="status").json()
+        if status["state"] == "connected":
+            break
+        time.sleep(0.01)
+    assert status == {"state": "connected", "models": [["allowed", "Demo"]]}
+    assert post(client, "/account", "bob", action="status").json()["state"] == "offline"
+    monkeypatch.setattr(http, "chat_reply", lambda *args: {"live": llm.using_plan()})
+
+    def chat(model, owner="alice"):
+        return post(client, "/chat", owner, message="test", model=model)
+
+    assert chat("allowed", "bob").status_code == 409
+    assert chat("unknown").status_code == 409
+    assert chat("allowed").json()["live"] and plan.model == "allowed"
+    assert not chat("offline").json()["live"]
+    assert post(client, "/account", action="logout").json()["state"] == "offline"
+    plan.logout.assert_called_once()
+    assert chat("allowed").status_code == 409
+
+
 def test_timeout(client, monkeypatch):
     monkeypatch.setattr(http, "TIMEOUT", 0.03)
     monkeypatch.setattr(http, "dispatch", lambda *args: time.sleep(0.15))

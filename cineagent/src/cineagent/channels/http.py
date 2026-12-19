@@ -10,6 +10,7 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from threading import Lock
+from typing import Literal
 from uuid import uuid4
 
 import uvicorn
@@ -19,8 +20,10 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.exceptions import HTTPException
 
+from cineagent.channels import accounts
 from cineagent.db.store import connect
 from cineagent.llm import llm
+from cineagent.llm.signin import PlanError
 from cineagent.orchestrator.router import Orchestrator
 from cineagent.orchestrator.trace import timeline
 
@@ -51,10 +54,23 @@ async def lifespan(app: FastAPI):
     check_timeout_ordering()
     if os.getenv("CINE_TRACE") == "1":
         mode = "offline mock" if llm.uses_mock() else "API provider"
+        if accounts.enabled():
+            mode = "offline until ChatGPT sign-in"
         log.info("CineAgent web | %s | live routing trace enabled", mode)
+
     # Requests drain via Uvicorn's --timeout-graceful-shutdown; SQLite connections
     # open and close per request under WAL mode.
-    yield
+    async def cleanup():
+        while True:
+            await asyncio.sleep(60)
+            accounts.expire()
+
+    task = asyncio.create_task(cleanup())
+    try:
+        yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
 
 app = FastAPI(
@@ -74,7 +90,12 @@ class SessionRequest(BaseModel):
 
 
 class Chat(SessionRequest):
+    model: str | None = Field(None, min_length=1, max_length=128)
     message: str = Field(min_length=1, max_length=1000, pattern=r"\S")
+
+
+class Account(SessionRequest):
+    action: Literal["login", "status", "logout"]
 
 
 class Draft(SessionRequest):
@@ -252,12 +273,24 @@ def dispatch(action, payload, deadline):
         raise TimeoutError
     token = llm.active_deadline.set(deadline)
     try:
+        if action == "account":
+            return accounts.status(owner, payload.action)
+        if action == "clear":
+            accounts.disconnect(owner)
         with connect(catalog_path()) as db:
             bot = Orchestrator(db)
             if time.monotonic() >= deadline:
                 raise TimeoutError
             if action == "chat":
-                return chat_reply(db, bot, owner, payload)
+                try:
+                    with accounts.selected(owner, payload.model):
+                        return chat_reply(db, bot, owner, payload)
+                except PlanError:
+                    return error(
+                        409,
+                        "PLAN_ERROR",
+                        "Check ChatGPT access, sign in again or choose Offline.",
+                    )
             if action == "clear":
                 db.execute("DELETE FROM sessions WHERE key=?", (owner,))
                 db.execute("DELETE FROM drafts WHERE owner=? AND sent=0", (owner,))
@@ -273,6 +306,11 @@ def dispatch(action, payload, deadline):
     finally:
         llm.active_deadline.reset(token)
         lock.release()
+
+
+@app.post("/account")
+async def account(payload: Account, request: Request):
+    return await asyncio.to_thread(dispatch, "account", payload, request.state.deadline)
 
 
 @app.post("/session/clear")

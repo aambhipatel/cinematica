@@ -225,6 +225,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.set('view engine', 'ejs');
 app.locals.formatWatchTime = formatWatchTime;
 app.locals.searchMode = false;
+app.locals.localLogin = process.env.CINE_LOCAL_LOGIN === '1';
 app.locals.backToResults = null;
 app.locals.maxSearchYear = new Date().getFullYear() + 5;
 app.use((req, res, next) => {
