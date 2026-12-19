@@ -343,8 +343,11 @@ GitHub Actions runs tests and gates a Docker build on their success. Its current
 
 #### CineAgent
 
-- Added local-first retrieval for movies and shows. Missing titles and sparse filtered searches can expand the catalog with TMDB and OMDb. The panel shows how many titles were saved and lets you turn live lookup off.
-- Added browser sign-in for ChatGPT on localhost, account-specific model selection, and per-request agent timelines in `npm run dev:all`.
+- Added a live timeline to `npm run dev:all`. Each web chat request has a short ID and elapsed times for routing, model calls, database lookups, retrieval, and session updates. Set `CINE_TRACE=0` to disable it.
+- Added **Continue with ChatGPT** to the localhost panel. Choose a model available to your account, check the connection indicator, switch to local rules, or sign out. Credentials stay in server memory for the session. Failed plan requests never fall back to API-key billing.
+- Added [live catalog expansion](#try-live-catalog-expansion). CineAgent checks SQLite first, then uses TMDB for missing titles and sparse filtered searches. OMDb provides a fallback for named titles. Include the release year to distinguish remakes.
+- New titles, available credits, source passages, and MiniLM overview vectors persist across restarts. The panel reports how many titles were saved. Turn off live lookup independently of ChatGPT, or set `CINE_LIVE=0` for the whole service. The offline CLI now reuses cached MiniLM weights when available.
+- Added regression tests for session isolation, model selection, provider outages, rate limits, duplicate imports, and offline retrieval after reopening the database.
 - Added [Ask CineAgent](#cineagent-assistant) across the site. The keyboard-accessible panel supports linked title cards, expandable source quotes, and tab-scoped history. On small screens it fills the display.
 - Added natural-language catalog search, follow-up filters, and SQL analytics. Validated filters produce parameterized SQLite queries capped at 50 titles. Sessions expire after inactivity.
 - Combined structured filters with local MiniLM similarity for recommendations. Each suggestion includes comparable titles. Knowledge answers cite retrieved passages and decline questions with insufficient evidence.
