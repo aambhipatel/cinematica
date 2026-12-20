@@ -161,9 +161,39 @@ class Orchestrator(Agent):
         answer.data["route_confidence"] = route.confidence
         return answer
 
-    def chat(self, message, key):
+    def chat(self, message, key, page_context=None):
         step("Memory / load session")
         session = self.memory.load(key)
+        if page_context is not None:
+            # Screen untrusted third-party text before saving into session state.
+            cleaned = dict(page_context)
+            for field_name in ("title", "director", "overview"):
+                val = cleaned.get(field_name)
+                if isinstance(val, str) and suspicious(val):
+                    cleaned[field_name] = ""
+            if isinstance(cleaned.get("overview"), str):
+                cleaned["overview"] = cleaned["overview"][:400]
+            session.active_context = cleaned
+        # Honest cache-miss fallback when user asks a deictic question about an uncached page.
+        has_ordinal = bool(
+            re.search(
+                r"\b(first|second|third|fourth|fifth|last|\d{1,2}(?:st|nd|rd|th))\b",
+                message.lower(),
+            )
+        )
+        has_deictic = bool(re.search(r"\b(this|it|here)\b", message.lower()))
+        if (
+            session.active_context
+            and session.active_context.get("available") is False
+            and has_deictic
+            and not has_ordinal
+        ):
+            answer = AgentResult(
+                "I don't have that title's details loaded right now \u2014 refresh the title page or search for it by name to ask about it.",
+                {"route": "context_miss"},
+            )
+            self.memory.save(session, message, answer.text)
+            return answer
         answer = self.handle(message, session)
         if "results" in answer.data:
             step(f"Results / {len(answer.data['results'])} titles")

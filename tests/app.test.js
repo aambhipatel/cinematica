@@ -34,12 +34,12 @@ describe('Root Landing Route & Recommended Spotlight', () => {
         expect(res.text).toContain('shuffleSpotlight()');
     });
 
-    it('should have loaded 100 movies in the IMDb Top 100 dataset', () => {
+    it('should have loaded 100 movies in the IMDb Top 100 dataset without leaking ratings (F0)', () => {
         const top100 = getImdbTop100();
         expect(Array.isArray(top100)).toBe(true);
         expect(top100.length).toBe(100);
         expect(top100[0]).toHaveProperty('title');
-        expect(top100[0]).toHaveProperty('rating');
+        expect(top100[0]).not.toHaveProperty('rating');
         expect(top100[0]).toHaveProperty('img');
     });
 
@@ -134,21 +134,27 @@ describe('Updated Oscar records', () => {
         expect(getOscarIndex().has(null)).toBe(false);
     });
 
-    it('renders the new Best Casting winner and nominee names', async () => {
+    it('withholds Best Casting winner/nominees from initial HTML and serves them via /api/title/:imdbId/signals (F0)', async () => {
         const ejs = require('ejs');
         const path = require('path');
+        const { isImdbId, safeJsonForScript } = require('../validators');
         const records = require('../oscar-nominations.json').filter(record => record.year === '2025' && record.category === 'Best Casting');
         expect(records.some(record => record.won)).toBe(true);
         expect(records.some(record => !record.won)).toBe(true);
-        for (const record of records) {
-            const html = await ejs.renderFile(path.join(__dirname, '../views/index.ejs'), {
-                movie: { Title: record.movies[0].title, Type: 'movie', Poster: 'N/A', Scores: [], Ratings: [], Oscars: [record] },
-                error: null, searchMode: false, backToResults: null, maxSearchYear: new Date().getFullYear() + 5, formatWatchTime: () => ''
-            });
-            expect(html).toContain('Best Casting');
-            expect(html).toContain(record.won ? 'aria-label="Oscar wins"' : 'aria-label="Oscar nominations"');
-            for (const person of record.nominees) expect(html).toContain(ejs.escapeXML(person));
-        }
+        const target = records[0];
+        const imdbId = target.movies[0].imdb_id || 'tt0000099';
+        const html = await ejs.renderFile(path.join(__dirname, '../views/index.ejs'), {
+            movie: { Title: target.movies[0].title, imdbID: imdbId, Type: 'movie', Poster: 'N/A', Scores: [], Ratings: [], Oscars: [target] },
+            error: null, searchMode: false, backToResults: null, maxSearchYear: new Date().getFullYear() + 5, formatWatchTime: () => '', isImdbId, safeJsonForScript
+        });
+        expect(html).not.toContain('Best Casting');
+        for (const person of target.nominees) expect(html).not.toContain(ejs.escapeXML(person));
+        const { detailKey } = require('../search-results');
+        searchCache.set(detailKey(imdbId), { Title: target.movies[0].title, imdbID: imdbId, Type: 'movie', Scores: [], Oscars: [target] });
+        const sigRes = await request(app).get(`/api/title/${imdbId}/signals`);
+        expect(sigRes.status).toBe(200);
+        expect(sigRes.body.oscars).toHaveLength(1);
+        expect(sigRes.body.oscars[0].category).toBe('Best Casting');
     });
 });
 

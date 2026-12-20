@@ -9,8 +9,10 @@ const pino = require('pino');
 const pinoHttp = require('pino-http');
 const { randomUUID, randomBytes, timingSafeEqual } = require('crypto');
 require('dotenv').config();
-const { createAggregation, searchKey, validId, formatWatchTime } = require('./aggregation');
+const { createAggregation, searchKey, contextKey, validId, formatWatchTime, expandWatchRegion, parseAcceptLanguageRegion, providerCacheKey, parseEmmys } = require('./aggregation');
 const { createResultsSearch, validateSearch, exactId, detailKey, safeResultsURL } = require('./search-results');
+const { isImdbId, safeJsonForScript } = require('./validators');
+const { buildOscarBrowserIndex, getCeremonyView } = require('./oscars-browser');
 
 // --- Production Structured Logger ---
 const logger = pino({
@@ -41,7 +43,7 @@ const httpClient = axios.create({
     timeout: 4000,
     headers: {
         'Accept-Encoding': 'gzip,deflate',
-        'User-Agent': 'Cinematica/2.0.0 (Production-Ready)'
+        'User-Agent': 'Cinematica/' + require('./package.json').version
     }
 });
 
@@ -56,13 +58,19 @@ const resultsSearch = createResultsSearch({ httpClient, cache: searchCache, logg
 // --- In-Memory Fast Oscar Database Indexing (O(1) Map) ---
 let oscarData = [];
 let oscarIndex = new Map();
+let oscarBrowserIndex = buildOscarBrowserIndex([]);
 
 // --- In-Memory IMDb Top 100 Dataset for Spotlight Shuffle ---
 let imdbTop100 = [];
+function stripSpotlightRating(item) {
+    if (!item || typeof item !== 'object') return item;
+    const { rating, ...rest } = item;
+    return rest;
+}
 try {
     const top100Path = path.join(__dirname, 'imdb-top-100.json');
     if (fs.existsSync(top100Path)) {
-        imdbTop100 = JSON.parse(fs.readFileSync(top100Path, 'utf8'));
+        imdbTop100 = JSON.parse(fs.readFileSync(top100Path, 'utf8')).map(stripSpotlightRating);
         logger.info({ count: imdbTop100.length }, 'IMDb Top 100 database loaded successfully');
     }
 } catch (err) {
@@ -133,7 +141,8 @@ async function loadOscarData() {
             }
         }
         oscarIndex = newIndex;
-        logger.info({ indexedMovies: oscarIndex.size, totalNominations: oscarData.length }, 'Oscar database indexed successfully');
+        oscarBrowserIndex = buildOscarBrowserIndex(oscarData);
+        logger.info({ indexedMovies: oscarIndex.size, totalNominations: oscarData.length, latestCeremony: oscarBrowserIndex.latestCeremony }, 'Oscar database indexed successfully');
     } catch (error) {
         logger.error({ err: error.message }, 'Failed to initialize Oscar database');
     }
@@ -217,21 +226,34 @@ const logLimiter = rateLimit({
     legacyHeaders: false
 });
 
-app.use('/api/agent', require('./agent-proxy').createAgentProxy({ logger }));
+app.use('/api/agent', require('./agent-proxy').createAgentProxy({ logger, cache: searchCache }));
 
 // Request body parser with strict size limit
 app.use(express.json({ limit: '10kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 app.set('view engine', 'ejs');
 app.locals.formatWatchTime = formatWatchTime;
+app.locals.safeJsonForScript = safeJsonForScript;
+app.locals.isImdbId = isImdbId;
 app.locals.searchMode = false;
 app.locals.localLogin = process.env.CINE_LOCAL_LOGIN === '1';
 app.locals.catalogAvailable = process.env.CINE_CATALOG_AVAILABLE === '1';
 app.locals.backToResults = null;
+app.locals.watchProviders = null;
 app.locals.maxSearchYear = new Date().getFullYear() + 5;
+function parseCookie(req, name) {
+    const raw = (req.get('cookie') || '').split(/;\s*/).find(part => part.startsWith(name + '='));
+    return raw ? raw.slice(name.length + 1) : '';
+}
+function resolveRequestedRegion(req) {
+    const cookieRegion = parseCookie(req, 'watchRegion').toUpperCase();
+    if (/^[A-Z]{2}$/.test(cookieRegion)) return cookieRegion;
+    return parseAcceptLanguageRegion(req.get('accept-language')) || 'US';
+}
 app.use((req, res, next) => {
     res.locals.searchMode = ['/', '/search'].includes(req.path) && req.query.q !== undefined;
     res.locals.backToResults = safeResultsURL(req.query.from);
+    res.locals.watchProviders = null;
     res.locals.maxSearchYear = new Date().getFullYear() + 5;
     next();
 });
@@ -262,17 +284,132 @@ function validateEpisodeRoute(req, res, next) {
     }
     next();
 }
+const signalsLimiter = rateLimit({
+    windowMs: 60 * 1000, max: 30, standardHeaders: 'draft-7', legacyHeaders: false,
+    handler: (req, res) => apiError(res, 429, 'RATE_LIMITED', 'Too many ratings requests. Please try again shortly.')
+});
+const providerLimiter = rateLimit({
+    windowMs: 60 * 1000, max: 30, standardHeaders: 'draft-7', legacyHeaders: false,
+    handler: (req, res) => apiError(res, 429, 'RATE_LIMITED', 'Too many provider requests. Please try again shortly.')
+});
+const resolveLimiter = rateLimit({
+    windowMs: 60 * 1000, max: 30, standardHeaders: 'draft-7', legacyHeaders: false,
+    handler: (req, res) => apiError(res, 429, 'RATE_LIMITED', 'Too many resolve requests. Please try again shortly.')
+});
+const oscarsLimiter = rateLimit({
+    windowMs: 60 * 1000, max: 60, standardHeaders: 'draft-7', legacyHeaders: false,
+    handler: (req, res) => res.status(429).send('Too many Oscar archive requests. Please try again shortly.')
+});
+
+// F0: Lazy opt-in title ratings & awards endpoint (withheld from initial SSR HTML).
+app.get('/api/title/:imdbId/signals', signalsLimiter, async (req, res) => {
+    const id = req.params.imdbId;
+    if (!validId(id)) return apiError(res, 400, 'INVALID_ID', 'Use an IMDb title ID, such as tt0944947.');
+    try {
+        let movie = searchCache.get(detailKey(id));
+        const cacheHit = Boolean(movie);
+        if (!movie) {
+            const context = await aggregation.resolveTitle(id, req.log);
+            if (!context.movie) {
+                return apiError(res, context.partial ? 502 : 404, context.partial ? 'SOURCE_UNAVAILABLE' : 'NOT_FOUND', 'Could not load ratings for this title.');
+            }
+            movie = await aggregation.enrichMovie(context.movie, req.log);
+            movie.Oscars = oscarIndex.get(id) || [];
+            aggregation.remember(detailKey(id), movie, movie.Partial);
+        }
+        const scores = Array.isArray(movie.Scores) ? movie.Scores : [];
+        const oscars = Array.isArray(movie.Oscars) ? movie.Oscars : (oscarIndex.get(id) || []);
+        const emmys = movie.Emmys || (movie.Type === 'series' ? parseEmmys(movie.Awards) : null);
+        const awardsSummary = (movie.Awards && movie.Awards !== 'N/A') ? movie.Awards : null;
+        req.log.info({ imdbId: id, cacheHit, hasScores: scores.length > 0, hasAwards: Boolean(oscars.length || emmys || awardsSummary), event: 'title_signals_request' }, 'Title signals requested');
+        res.json({ imdbId: id, isSeries: movie.Type === 'series', title: movie.Title, scores, oscars, emmys, awardsSummary });
+    } catch {
+        req.log.warn({ imdbId: id, event: 'title_signals_error' }, 'Title signals failed');
+        apiError(res, 502, 'SOURCE_UNAVAILABLE', 'Could not load ratings right now.');
+    }
+});
+
+// F1: TMDB-only watch-providers endpoint with watchRegion cookie (Invariant #7: 0 OMDb calls).
+app.get('/api/title/:imdbId/providers', providerLimiter, async (req, res) => {
+    const id = req.params.imdbId;
+    if (!validId(id)) return apiError(res, 400, 'INVALID_ID', 'Use an IMDb title ID, such as tt0944947.');
+    const rawRegion = req.query.region !== undefined ? String(req.query.region).toUpperCase() : resolveRequestedRegion(req);
+    if (!/^[A-Z]{2}$/.test(rawRegion)) return apiError(res, 400, 'INVALID_REGION', 'Region must be a two-letter ISO country code, such as US.');
+    try {
+        const result = await aggregation.fetchWatchProviders(id, req.log);
+        req.log.info({ imdbId: id, region: rawRegion, cacheHit: result.cacheHit, upstreamCalls: result.upstreamCalls, event: 'watch_providers_request' }, 'Watch providers requested');
+        if (result.unavailable) return apiError(res, 503, 'PROVIDERS_UNAVAILABLE', 'Streaming availability requires a TMDB API key.');
+        if (!result.regionMap) return res.json({ imdbId: id, region: rawRegion, requestedRegion: rawRegion, hasExactRegion: false, availableRegions: [], source: 'TMDB (JustWatch)', link: null, stream: [], rent: [], buy: [] });
+        if (req.query.region !== undefined) {
+            res.cookie('watchRegion', rawRegion, { sameSite: 'lax', path: '/', maxAge: 365 * 24 * 60 * 60 * 1000, secure: req.secure });
+        }
+        return res.json({ imdbId: id, ...expandWatchRegion(result.regionMap, rawRegion) });
+    } catch {
+        req.log.warn({ imdbId: id, event: 'watch_providers_error' }, 'Watch providers failed');
+        apiError(res, 502, 'SOURCE_UNAVAILABLE', 'Could not load streaming availability.');
+    }
+});
+
+// F7a: TMDB -> IMDb on-click resolve bridge (0 OMDb calls, 7-day cache).
+app.get('/resolve/tmdb/:mediaType/:tmdbId', resolveLimiter, async (req, res) => {
+    const { mediaType, tmdbId } = req.params;
+    if (!['movie', 'tv'].includes(mediaType) || !/^[1-9]\d{0,9}$/.test(tmdbId)) {
+        return apiError(res, 400, 'INVALID_TMDB_REF', 'Provide a valid media type (movie or tv) and positive TMDB ID.');
+    }
+    const result = await aggregation.resolveTmdbToImdb(mediaType, tmdbId, req.log);
+    req.log.info({ mediaType, tmdbId: Number(tmdbId), cacheHit: result.cacheHit, found: Boolean(result.imdbId), event: 'tmdb_resolve' }, 'TMDB resolve requested');
+    if (result.unavailable) return res.status(503).send('IMDb ID lookup is temporarily unavailable.');
+    if (!result.imdbId) return res.status(404).send('No IMDb title ID is linked to this TMDB entry.');
+    return res.redirect(302, '/search?title=' + encodeURIComponent(result.imdbId));
+});
+
+// F2: Oscar History Browser (dedicated awards archive destination, exempted from Invariant #1).
+app.get('/oscars', oscarsLimiter, (req, res) => {
+    const legacy = typeof req.query.year === 'string' ? req.query.year.trim() : '';
+    if (legacy) {
+        const mapped = oscarBrowserIndex.legacyYearToCeremony.get(legacy);
+        if (mapped) return res.redirect(301, '/oscars/' + mapped);
+        return res.status(404).send('Oscar ceremony year not found.');
+    }
+    if (!oscarBrowserIndex.latestCeremony) return res.status(503).send('Oscar database not yet loaded.');
+    return res.redirect(302, '/oscars/' + oscarBrowserIndex.latestCeremony);
+});
+app.get('/oscars/:ceremony', oscarsLimiter, (req, res) => {
+    if (!/^[1-9]\d{0,2}$/.test(req.params.ceremony)) return res.status(400).send('Invalid ceremony number.');
+    const ceremonyNumber = Number(req.params.ceremony);
+    const status = typeof req.query.status === 'string' ? req.query.status : 'all';
+    if (!['all', 'won', 'nominated'].includes(status)) return res.status(400).send('Invalid status filter.');
+    const category = typeof req.query.category === 'string' ? req.query.category : '';
+    if (category && !oscarBrowserIndex.categories.includes(category)) return res.status(400).send('Invalid category filter.');
+    const view = getCeremonyView(oscarBrowserIndex, ceremonyNumber, { status, category });
+    if (!view) return res.status(404).send('Oscar ceremony not found.');
+    req.log.info({ ceremony: ceremonyNumber, status, hasCategory: Boolean(category), event: 'oscars_browse' }, 'Oscar archive browsed');
+    return res.render('oscars', {
+        ...view,
+        ceremonies: oscarBrowserIndex.ceremonies.map(num => {
+            const b = oscarBrowserIndex.byCeremony.get(num);
+            return { number: num, label: b.label, ceremonyYear: b.ceremonyYear, rawYear: b.rawYear };
+        }),
+        selectedStatus: status,
+        selectedCategory: category
+    });
+});
+
 async function episodeRoute(req, res) {
     try {
         const context = await aggregation.resolveTitle(req.params.imdbId, req.log);
         if (!context.movie) return apiError(res, context.partial ? 502 : 404, context.partial ? 'SOURCE_UNAVAILABLE' : 'NOT_FOUND', 'Could not load this title. Please retry.');
         if (!context.isTV) return apiError(res, 404, 'NOT_A_SERIES', 'This title has no TV seasons.');
-        req.log.info({ imdbId: req.params.imdbId, season: req.params.n, event: 'episode_guide_request' }, 'Episode guide requested');
+        const includeRatings = req.query.ratings === '1';
+        req.log.info({ imdbId: req.params.imdbId, season: req.params.n, includeRatings, event: 'episode_guide_request' }, 'Episode guide requested');
         if (req.params.n === undefined) return res.json({ imdbId: req.params.imdbId, seasons: context.seasons, partial: context.partial });
-        const result = await aggregation.getSeason(req.params.imdbId, Number(req.params.n), context, { enrich: true });
+        const result = await aggregation.getSeason(req.params.imdbId, Number(req.params.n), context, { enrich: includeRatings });
         if (result.notFound) return apiError(res, 404, 'SEASON_NOT_FOUND', 'This season is not listed for this title.');
         if (result.unavailable) return apiError(res, 502, 'SOURCE_UNAVAILABLE', "Couldn't load episodes for this season. Please retry.");
-        res.json({ imdbId: req.params.imdbId, ...result });
+        const episodes = includeRatings
+            ? result.episodes
+            : result.episodes.map(({ rating, ratingSource, ...rest }) => rest);
+        res.json({ imdbId: req.params.imdbId, ...result, episodes });
     } catch {
         req.log.warn({ event: 'episode_guide_error' }, 'Episode guide failed');
         apiError(res, 502, 'SOURCE_UNAVAILABLE', "Couldn't load episodes. Please retry.");
@@ -376,6 +513,9 @@ app.get('/search', searchLimiter, async (req, res) => {
     const cachedResult = searchCache.get(cacheKey);
     if (cachedResult) {
         req.log.info({ cacheHit: true, titleLength: movieTitle.length, isId }, 'Cache hit resolving movie search');
+        const region = resolveRequestedRegion(req);
+        const wpMap = cachedResult.imdbID ? aggregation.watchProviderCache.get(providerCacheKey(cachedResult.imdbID)) : null;
+        res.locals.watchProviders = wpMap ? expandWatchRegion(wpMap, region) : null;
         return res.render('index', { movie: cachedResult, error: null });
     }
 
@@ -402,6 +542,10 @@ app.get('/search', searchLimiter, async (req, res) => {
 
         // Store populated movie in LRU Cache
         aggregation.remember(cacheKey, populated, populated.Partial);
+
+        const region = resolveRequestedRegion(req);
+        const wpMap = populated.imdbID ? aggregation.watchProviderCache.get(providerCacheKey(populated.imdbID)) : null;
+        res.locals.watchProviders = wpMap ? expandWatchRegion(wpMap, region) : null;
 
         res.render('index', { movie: populated, error: null });
     } catch (error) {
@@ -453,6 +597,7 @@ module.exports = {
     loadOscarData,
     searchCache,
     getOscarIndex: () => oscarIndex,
+    getOscarBrowserIndex: () => oscarBrowserIndex,
     getRandomSpotlight,
     getImdbTop100: () => imdbTop100,
     logger,
@@ -460,6 +605,10 @@ module.exports = {
     httpClient,
     searchKey,
     episodeLimiter,
+    signalsLimiter,
+    providerLimiter,
+    resolveLimiter,
+    oscarsLimiter,
     resultsSearch,
     resultsLimiter
 };

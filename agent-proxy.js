@@ -3,6 +3,9 @@ const axios = require('axios');
 const rateLimit = require('express-rate-limit');
 const { randomUUID, createHash, timingSafeEqual } = require('crypto');
 const { LRUCache } = require('lru-cache');
+const { isImdbId } = require('./validators');
+const { contextKey } = require('./aggregation');
+const { detailKey } = require('./search-results');
 
 const cookie = 'cineagent';
 const unavailable = 'Assistant is unavailable right now';
@@ -16,8 +19,49 @@ const endpoints = {
     '/email/edit': ['draft_id', 'body', 'revision'],
     '/email/approve': ['draft_id', 'revision'],
     '/email/send': ['draft_id', 'revision'],
-    '/session/clear': []
+    '/session/clear': [],
+    '/context/clear': []
 };
+
+// F4: Enrich { imdb_id, type } strictly from server-side searchCache (0 OMDb calls).
+function enrichPageContext(raw, cache) {
+    if (!raw || typeof raw !== 'object') return { enriched: null, miss: false };
+    const imdbId = typeof raw.imdb_id === 'string' ? raw.imdb_id.trim() : '';
+    const type = raw.type === 'series' ? 'series' : (raw.type === 'movie' ? 'movie' : null);
+    if (!isImdbId(imdbId) || !type) return { enriched: null, miss: false };
+    if (!cache || typeof cache.get !== 'function') {
+        return { enriched: { imdb_id: imdbId, type, available: false }, miss: true };
+    }
+    const ctx = cache.get(contextKey(imdbId));
+    const detail = cache.get(detailKey(imdbId));
+    const movie = ctx?.movie || detail;
+    if (!movie) {
+        return { enriched: { imdb_id: imdbId, type, available: false }, miss: true };
+    }
+    const overviewRaw = ctx?.tmdb?.overview || (movie.Plot && movie.Plot !== 'N/A' ? movie.Plot : '');
+    const overview = typeof overviewRaw === 'string' ? overviewRaw.slice(0, 400) : '';
+    const yearRaw = String(movie.Year || '').match(/\d{4}/);
+    const year = yearRaw ? Number(yearRaw[0]) : null;
+    const genres = typeof movie.Genre === 'string' && movie.Genre !== 'N/A'
+        ? movie.Genre.split(',').map(g => g.trim()).filter(Boolean).slice(0, 5)
+        : [];
+    const director = typeof movie.Director === 'string' && movie.Director !== 'N/A'
+        ? movie.Director.slice(0, 120)
+        : '';
+    return {
+        enriched: {
+            imdb_id: imdbId,
+            type,
+            available: true,
+            title: String(movie.Title || '').slice(0, 150),
+            year,
+            genres,
+            director,
+            overview
+        },
+        miss: false
+    };
+}
 
 function clientFingerprint(req) {
     return createHash('sha256')
@@ -31,6 +75,7 @@ function sameFingerprint(a, b) {
 
 function createAgentProxy({
     logger,
+    cache = null,
     max = Number(process.env.AGENT_RATE_LIMIT || 30),
     timeout = Number(process.env.AGENT_PROXY_TIMEOUT_MS || process.env.AGENT_TIMEOUT_MS || 35000),
     client = axios.create({
@@ -105,6 +150,13 @@ function createAgentProxy({
             const payload = { session_id: id };
             for (const key of fields) {
                 if (Object.hasOwn(req.body || {}, key)) payload[key] = req.body[key];
+            }
+            if (path === '/chat' && Object.hasOwn(req.body || {}, 'page_context') && req.body.page_context !== null) {
+                const { enriched, miss } = enrichPageContext(req.body.page_context, cache);
+                if (enriched) {
+                    payload.page_context = enriched;
+                    logger?.info({ requestId, route: path, contextHit: !miss, imdbId: enriched.imdb_id, event: 'agent_context_enrich' }, 'Enriched agent page context');
+                }
             }
             try {
                 const { data } = await client.post(path, payload, {

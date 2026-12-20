@@ -95,7 +95,7 @@ Run `make lint`, `make test` and `make eval` after installing both extras. Pytho
 
 | Check | Measured result |
 |---|---|
-| pytest and lint | 115 passed, Ruff and Black passed (including simulated sign-in and model responses) |
+| pytest and lint | 117 passed, Ruff and Black passed (including simulated sign-in and model responses) |
 | Mock parsing exact matches | 20/20 and 68/68 extended |
 | Mock routing | 20/20 |
 | MiniLM precision@5, warm p95 | 100%, 38.27 ms |

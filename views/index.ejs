@@ -137,17 +137,18 @@
         }
 
         .rating-source-mark {
-            height: 28px;
-            margin-bottom: 8px;
+            height: 24px;
             display: flex;
             align-items: center;
-            justify-content: center;
+            justify-content: flex-start;
+            gap: 8px;
         }
         .rating-source-logo {
             width: auto;
-            height: 24px;
-            max-width: 88px;
+            height: 22px;
+            max-width: 82px;
             object-fit: contain;
+            flex-shrink: 0;
         }
 
         .award-card { container-type: inline-size; padding: 22px; border: 1px solid var(--award-gold-border); border-radius: 16px; background: var(--award-surface); color: #e6eaf0; }
@@ -178,7 +179,7 @@
         .award-expand { display: inline-block; margin-top: 12px; padding: 10px 12px; min-height: 44px; border: 1px solid var(--award-gold-border); border-radius: 8px; background: transparent; color: var(--award-gold-text); font-size: 12px; font-weight: 600; cursor: pointer; }
         .award-expand:hover { background: var(--award-gold-soft); }
         .award-expand:focus-visible { outline: 2px solid var(--award-gold-text); outline-offset: 4px; }
-        .award-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; padding-top: 16px; margin-top: 16px; border-top: 1px solid var(--award-divider); color: #aeb9c9; font-size: 11px; line-height: 1.7; }
+        .award-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; padding-top: 16px; margin-top: 16px; border-top: 1px solid var(--award-divider); color: #aeb9c9; font-size: 12px; line-height: 1.6; }
         @media (max-width: 639px) {
             .award-card { padding: 18px; }
             .award-header { grid-template-columns: 34px minmax(0,1fr); gap: 12px; }
@@ -198,7 +199,7 @@
         .award-film-band:not(:has(> .award-film-glyph)) { grid-template-columns: minmax(0,1fr) auto; }
         .award-film-glyph { width: 18px; height: 18px; flex-shrink: 0; }
         .award-film-label { min-width: 0; overflow-wrap: anywhere; font-size: 14px; font-weight: 600; line-height: 1.6; }
-        .award-film-status { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 11px; font-weight: 600; }
+        .award-film-status { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 12px; font-weight: 600; }
         .award-film-status svg { width: 14px; height: 14px; }
         .award-film-list--chips { flex-direction: column; gap: 8px; }
         .award-film-chip { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 100%; padding: 12px; background: var(--award-nomination-fill); border: 1px solid var(--award-chip-border); border-radius: 10px; color: var(--award-nomination-text); }
@@ -268,63 +269,77 @@
         }
         @media (prefers-reduced-motion: reduce) { .guide-chevron { transition: none; } }
 
-        /* TV scores use a roomier layout while movie cards retain their existing style. */
-        .tv-rating-heading { display: block; margin-bottom: 18px; }
-        .tv-rating-heading h4 { font-size: 17px; font-weight: 700; color: #f1f5f9; line-height: 1.4; }
-        .tv-rating-heading p { margin-top: 6px; font-size: 12px; color: #aeb9c9; line-height: 1.6; }
-        .tv-rating-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
-        .tv-rating-card {
-            min-height: 148px;
+        /* Unified hairline-ruled score ledger for both movies and TV (no circular rings or nested boxes). */
+        .score-ledger-heading { margin-bottom: 10px; }
+        .score-ledger-heading h4 { font-size: 14px; font-weight: 600; color: var(--linen); line-height: 1.4; }
+        .score-ledger-heading p { margin-top: 4px; font-size: 12px; color: #9aa5b4; line-height: 1.5; }
+        .score-ledger { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+        .score-row {
             display: grid;
-            grid-template-columns: minmax(0, 1fr) 76px;
-            grid-template-areas: 'brand ring' 'source ring' 'votes ring';
-            column-gap: 16px;
-            row-gap: 8px;
+            grid-template-columns: minmax(150px, 1.2fr) minmax(80px, 1fr) auto;
+            grid-template-areas: 'brand bar value' 'meta meta meta';
             align-items: center;
-            padding: 20px;
-            border: 1px solid rgba(255,255,255,.09);
-            border-radius: 14px;
-            background: #14181f;
+            gap: 6px 18px;
+            padding: 14px 0;
+            border-bottom: 1px solid var(--rule);
         }
-        .tv-rating-card .rating-source-mark { grid-area: brand; justify-content: flex-start; margin: 0; height: 32px; }
-        .tv-rating-card .rating-source-logo { max-width: min(92px, 100%); }
-        .tv-rating-card .rating-source-logo[src$="/imdb.svg"] { width: 32px; height: 32px; }
-        .tv-rating-card .rating-source-logo[src$="/metacritic.svg"] { width: 28px; height: 28px; }
-        .tv-rating-ring { grid-area: ring; position: relative; width: 76px; height: 76px; display: flex; align-items: center; justify-content: center; }
-        .tv-rating-value { position: absolute; text-align: center; color: #fff; font-size: 21px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
-        .tv-rating-value small { display: block; font-size: 11px; font-weight: 500; color: #b8c3d2; margin-top: 5px; }
-        .tv-rating-source { grid-area: source; font-size: 12px; color: #cbd5e1; line-height: 1.6; }
-        .tv-rating-source small { display: block; font-size: 11px; color: #aeb9c9; }
-        .tv-rating-votes { grid-area: votes; font-size: 11px; color: #aeb9c9; line-height: 1.5; }
-        .tv-rating-empty { padding: 20px 0; font-size: 13px; color: #b8c3d2; line-height: 1.7; }
-        @media (min-width: 640px) { .tv-rating-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+        .score-row .rating-source-mark { grid-area: brand; min-width: 0; }
+        .score-brand-label { font-size: 13px; font-weight: 600; color: var(--linen); white-space: nowrap; }
+        .score-bar-track { grid-area: bar; height: 3px; width: 100%; border-radius: 999px; background: var(--rule); overflow: hidden; }
+        .score-bar-fill { display: block; height: 100%; border-radius: 999px; background: var(--projector); }
+        .score-value { grid-area: value; display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 3px; font-size: 22px; font-weight: 600; line-height: 1; color: var(--linen); font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .score-scale { font-size: 12px; font-weight: 500; color: #9aa5b4; }
+        .score-meta { grid-area: meta; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: #9aa5b4; line-height: 1.5; font-variant-numeric: tabular-nums; }
+        .score-empty { padding: 16px 0; font-size: 13px; color: #9aa5b4; line-height: 1.6; }
+        @media (max-width: 560px) {
+            .score-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'brand value' 'bar bar' 'meta meta'; gap: 8px 12px; }
+        }
+
+        /* Inside the ratings drawer, keep awards flat against the drawer surface instead of nesting bordered cards. */
+        #ratingsSection .award-card { padding: 20px 0 4px; border: 0; border-top: 1px solid var(--rule); border-radius: 0; background: transparent; }
 
         /* Episode ratings are opt-in, separate from episode metadata and synopses. */
         #episodesTab.guide-ratings-visible .episode-preview { grid-template-columns: 26px 96px minmax(0,1fr) 112px 16px; padding-right: 4px; }
         .episode-preview > .guide-chevron { grid-column: -2 / -1; grid-row: 1; }
         .episode-preview > .episode-score { grid-column: 4; grid-row: 1; justify-self: end; }
-        .episode-rating-badge { display: inline-flex; align-items: center; justify-content: center; gap: 9px; padding: 9px 10px; min-width: 112px; min-height: 44px; border: 1px solid #35404e; border-radius: 10px; background: #181e27; white-space: nowrap; }
-        .episode-rating-logo { width: 28px; height: 24px; object-fit: contain; flex-shrink: 0; }
-        .episode-rating-logo--wide { width: 34px; height: 18px; }
-        .episode-rating-value { color: var(--episode-rating-brand, #f1f5f9); font-size: 19px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
-        .episode-rating-scale { color: #b8c3d2; font-size: 10px; font-weight: 500; margin-left: 3px; }
-        .episode-rating-fallback { color: #cbd5e1; font-size: 10px; font-weight: 600; }
+        .episode-rating-badge { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 10px; min-width: 112px; min-height: 44px; border: 1px solid var(--rule); border-radius: 10px; background: var(--velvet); white-space: nowrap; }
+        .episode-rating-logo { width: 24px; height: 22px; object-fit: contain; flex-shrink: 0; }
+        .episode-rating-logo--wide { width: 32px; height: 18px; }
+        .episode-rating-value { color: var(--linen); font-size: 18px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+        .episode-rating-scale { color: #9aa5b4; font-size: 12px; font-weight: 500; margin-left: 3px; }
+        .episode-rating-fallback { color: #cbd5e1; font-size: 12px; font-weight: 600; }
         .episode-rating-fallback[hidden] { display: none; }
-        .episode-rating-unavailable { color: #aeb9c9; font-size: 11px; padding: 9px 0; }
+        .episode-rating-unavailable { color: #9aa5b4; font-size: 12px; padding: 9px 0; }
         .guide-overview .guide-season-score { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
         #episodesTab .guide-season-score:empty { display: none; }
-        .guide-average-title { display: block; color: #e2e8f0; font-size: 12px; font-weight: 600; }
-        .guide-average-description { display: block; color: #aeb9c9; font-size: 11px; line-height: 1.6; margin-top: 3px; }
+        .guide-average-title { display: block; color: var(--linen); font-size: 12px; font-weight: 600; }
+        .guide-average-description { display: block; color: #9aa5b4; font-size: 12px; line-height: 1.5; margin-top: 3px; }
         @media (max-width: 560px) {
             #episodesTab.guide-ratings-visible .episode-preview { grid-template-columns: 20px minmax(0,1fr) 16px; }
             .episode-preview > .episode-score { grid-column: 2; grid-row: 2; justify-self: start; }
             .episode-rating-badge { padding: 8px 10px; }
         }
 
-        .review-metrics-panel.glass { border-color: rgba(251, 191, 36, .5); }
-        .review-metrics-panel #toggleRatingsBtn { background-color: rgba(251, 191, 36, .1); }
-        .review-metrics-panel #toggleRatingsBtn:hover { background-color: rgba(251, 191, 36, .17); }
-        .review-metrics-panel #toggleRatingsBtn:focus-visible { outline: 2px solid #fbbf24; outline-offset: -4px; }
+        .review-metrics-panel #toggleRatingsBtn:focus-visible { outline: 2px solid var(--projector); outline-offset: -3px; }
+
+        /* F0/F5 single-season 0-10 episode rating bar strip */
+        .episode-bar-strip { margin: 16px 0 6px; padding: 14px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+        .episode-bar-strip-header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; margin-bottom: 10px; font-size: 12px; color: #9aa5b4; }
+        .episode-bar-grid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(18px, 1fr); gap: 6px; align-items: end; height: 84px; padding-bottom: 4px; }
+        .episode-bar-btn { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 100%; background: transparent; border: 0; padding: 0; cursor: pointer; color: #9aa5b4; font-size: 10px; font-variant-numeric: tabular-nums; }
+        .episode-bar-track { width: 100%; max-width: 24px; height: 64px; border-radius: 4px; background: rgba(255,255,255,0.06); display: flex; align-items: flex-end; overflow: hidden; }
+        .episode-bar-fill { display: block; width: 100%; background: var(--projector); border-radius: 4px 4px 0 0; }
+        .episode-bar-btn:hover .episode-bar-fill { filter: brightness(1.15); }
+        .episode-bar-btn:focus-visible { outline: 2px solid var(--projector); outline-offset: 2px; border-radius: 4px; }
+
+        /* Tabbed History / Watchlist drawer tabs */
+        .drawer-tab { flex: 1; padding: 10px 12px; font-size: 12px; font-weight: 600; color: #9aa5b4; border-bottom: 2px solid transparent; cursor: pointer; transition: color 180ms ease-out, border-color 180ms ease-out; }
+        .drawer-tab[aria-selected="true"] { color: var(--linen); border-bottom-color: var(--projector); }
+        .drawer-tab:focus-visible { outline: 2px solid var(--projector); outline-offset: -2px; }
+        .wl-filter-pill { padding: 5px 10px; border-radius: 999px; border: 1px solid var(--rule); font-size: 11px; font-weight: 600; color: #cbd5e1; cursor: pointer; }
+        .wl-filter-pill[aria-pressed="true"] { background: rgba(245, 183, 49, 0.14); border-color: rgba(245, 183, 49, 0.5); color: #f7dda1; }
+        .wl-filter-pill:focus-visible { outline: 2px solid var(--projector); outline-offset: 2px; }
+        @media (prefers-reduced-motion: reduce) { .drawer-tab { transition: none; } }
 
         /* Custom scrollbars */
         ::-webkit-scrollbar {
@@ -427,6 +442,18 @@
             background-image: linear-gradient(to right, rgba(245, 158, 11, 0.04), rgba(24, 28, 35, 0.8), rgba(245, 158, 11, 0.08), rgba(24, 28, 35, 0.8));
             animation: awardsGlow 4s infinite ease-in-out;
         }
+        #wlStars {
+            display: flex; width: 160px; max-width: 100%; height: 44px;
+            align-items: center; cursor: pointer; touch-action: manipulation;
+            border-radius: 6px; user-select: none;
+        }
+        #wlStars:focus-visible { outline: 2px solid var(--projector); outline-offset: 3px; }
+        #wlStars span {
+            width: 20%; aspect-ratio: 1; pointer-events: none;
+            clip-path: polygon(50% 6%, 63% 35%, 95% 39%, 71% 61%, 78% 93%, 50% 77%, 22% 93%, 29% 61%, 5% 39%, 37% 35%);
+            background: linear-gradient(to right, var(--projector) var(--fill, 0%), #525866 var(--fill, 0%));
+        }
+        #wlStars:hover { filter: brightness(1.15); }
     </style>
 </head>
 
@@ -627,38 +654,64 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
                 </form>
             </div>
 
-            <!-- Stats History Trigger -->
-            <button type="button" id="statsDrawerBtn" aria-label="Open search history" aria-controls="statsDrawer" aria-expanded="false"
+            <a href="/oscars" class="text-xs font-semibold text-slate-300 hover:text-[var(--projector)] px-3 py-2 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400">
+                Oscars
+            </a>
+
+            <!-- Stats History / Watchlist Trigger -->
+            <button type="button" id="statsDrawerBtn" aria-label="Open history and watchlist" aria-controls="statsDrawer" aria-expanded="false"
                 class="text-xs font-bold text-slate-300 hover:text-white flex items-center gap-2 bg-white/5 hover:bg-white/10 px-4 py-2.5 rounded-full border border-white/5 hover:border-white/10 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 focus-visible:ring-offset-brand-950">
-                <i class="fas fa-history text-brand-400"></i> History
+                <i class="fas fa-bookmark text-brand-400" aria-hidden="true"></i> Library
             </button>
         </div>
     </nav>
 
-    <!-- Search History Sidebar Drawer -->
+    <!-- Tabbed History / Watchlist Sidebar Drawer -->
     <div id="statsDrawer" role="dialog" aria-modal="true" aria-labelledby="historyDrawerHeading" class="fixed inset-y-0 right-0 z-[100] w-full max-w-md bg-[#101318]/95 backdrop-blur-2xl border-l border-white/10 shadow-2xl translate-x-full drawer-transition flex flex-col">
-        <div class="flex items-center justify-between p-6 border-b border-white/5">
-            <div class="flex items-center gap-2.5">
-                <div class="w-8 h-8 rounded-lg bg-brand-500/10 flex items-center justify-center text-brand-400">
-                    <i class="fas fa-clock-rotate-left text-sm"></i>
-                </div>
-                <h2 id="historyDrawerHeading" class="text-lg font-bold font-display text-white">Search History</h2>
+        <div class="flex items-center justify-between p-6 pb-4 border-b border-white/5">
+            <h2 id="historyDrawerHeading" class="text-lg font-bold font-display text-white">Your Library</h2>
+            <button type="button" id="closeHistoryBtn" aria-label="Close library drawer" class="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 focus-visible:ring-offset-brand-950">
+                <i class="fas fa-times text-sm" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <div role="tablist" aria-label="Library sections" class="flex border-b border-white/5 px-6">
+            <button type="button" role="tab" id="drawerTabHistory" aria-selected="true" aria-controls="drawerPanelHistory" tabindex="0" class="drawer-tab">History</button>
+            <button type="button" role="tab" id="drawerTabWatchlist" aria-selected="false" aria-controls="drawerPanelWatchlist" tabindex="-1" class="drawer-tab">Watchlist <span id="watchlistCount" class="ml-1 text-[11px] text-slate-400 tabular-nums">0/200</span></button>
+        </div>
+
+        <!-- History Panel -->
+        <div id="drawerPanelHistory" role="tabpanel" aria-labelledby="drawerTabHistory" class="flex-1 flex flex-col min-h-0">
+            <div id="historyList" class="flex-1 overflow-y-auto p-6 space-y-3 no-scrollbar">
+                <!-- Injected dynamically by Client JS -->
             </div>
-            <button type="button" id="closeHistoryBtn" aria-label="Close search history" class="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 focus-visible:ring-offset-brand-950">
-                <i class="fas fa-times text-sm"></i>
-            </button>
+            <div class="p-6 border-t border-white/5 bg-slate-950/40">
+                <button type="button" id="clearHistoryBtn"
+                    class="w-full py-3 bg-red-500/10 hover:bg-red-500 text-red-400 hover:text-white font-bold rounded-2xl transition duration-300 flex items-center justify-center gap-2 border border-red-500/10 hover:border-transparent text-sm cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:ring-offset-2 focus-visible:ring-offset-brand-950">
+                    <i class="fas fa-trash-alt text-xs" aria-hidden="true"></i> Clear Search History
+                </button>
+            </div>
         </div>
 
-        <!-- History Content Area -->
-        <div id="historyList" class="flex-1 overflow-y-auto p-6 space-y-3 no-scrollbar">
-            <!-- Injected dynamically by Client JS -->
-        </div>
-
-        <div class="p-6 border-t border-white/5 bg-slate-950/40">
-            <button type="button" id="clearHistoryBtn"
-                class="w-full py-3 bg-red-500/10 hover:bg-red-500 text-red-400 hover:text-white font-bold rounded-2xl transition duration-300 flex items-center justify-center gap-2 border border-red-500/10 hover:border-transparent text-sm cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:ring-offset-2 focus-visible:ring-offset-brand-950">
-                <i class="fas fa-trash-alt text-xs"></i> Clear Search History
-            </button>
+        <!-- Watchlist Panel (F3: local-only, never leaves browser) -->
+        <div id="drawerPanelWatchlist" role="tabpanel" aria-labelledby="drawerTabWatchlist" hidden class="flex-1 flex flex-col min-h-0">
+            <div class="px-6 pt-4 pb-2 flex items-center gap-2 border-b border-white/5">
+                <button type="button" data-wl-filter="all" aria-pressed="true" class="wl-filter-pill">All</button>
+                <button type="button" data-wl-filter="saved" aria-pressed="false" class="wl-filter-pill">Saved</button>
+                <button type="button" data-wl-filter="watched" aria-pressed="false" class="wl-filter-pill">Watched</button>
+            </div>
+            <div id="watchlistItems" class="flex-1 overflow-y-auto p-6 space-y-3 no-scrollbar"></div>
+            <div class="p-6 pt-4 border-t border-white/5 bg-slate-950/40 space-y-3">
+                <p id="watchlistStatus" class="sr-only" role="status" aria-live="polite"></p>
+                <p id="watchlistFeedback" class="text-xs text-slate-300 min-h-[1rem]"></p>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" id="exportWatchlistBtn" class="flex-1 py-2 px-3 rounded-xl border border-[var(--rule)] text-xs font-semibold text-slate-200 hover:border-amber-500/50 hover:text-[var(--projector)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--projector)]">Export JSON</button>
+                    <button type="button" id="importWatchlistBtn" class="flex-1 py-2 px-3 rounded-xl border border-[var(--rule)] text-xs font-semibold text-slate-200 hover:border-amber-500/50 hover:text-[var(--projector)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--projector)]">Import JSON</button>
+                    <input type="file" id="importWatchlistInput" accept="application/json,.json" hidden>
+                </div>
+                <button type="button" id="clearWatchlistBtn" class="w-full py-2.5 bg-red-500/10 hover:bg-red-500 text-red-400 hover:text-white font-semibold rounded-xl transition text-xs cursor-pointer border border-red-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400">Clear all</button>
+                <p class="text-[11px] text-slate-400">Stored only in this browser. Nothing leaves your device.</p>
+            </div>
         </div>
     </div>
 
@@ -771,35 +824,30 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
                                 title: 'The Shawshank Redemption',
                                 year: '1994',
                                 genre: 'Drama',
-                                rating: '9.3',
                                 img: 'https://m.media-amazon.com/images/M/MV5BMDAyY2FhYjctNDc5OS00MDNlLThiMGUtY2UxYWVkNGY2ZjljXkEyXkFqcGc@._V1_QL75_UX380_CR0,4,380,562_.jpg'
                             },
                             {
                                 title: 'The Godfather',
                                 year: '1972',
                                 genre: 'Crime, Drama',
-                                rating: '9.2',
                                 img: 'https://m.media-amazon.com/images/M/MV5BNGEwYjgwOGQtYjg5ZS00Njc1LTk2ZGEtM2QwZWQ2NjdhZTE5XkEyXkFqcGc@._V1_QL75_UY562_CR8,0,380,562_.jpg'
                             },
                             {
                                 title: 'The Dark Knight',
                                 year: '2008',
                                 genre: 'Action, Crime',
-                                rating: '9.0',
                                 img: 'https://m.media-amazon.com/images/M/MV5BMTMxNTMwODM0NF5BMl5BanBnXkFtZTcwODAyMTk2Mw@@._V1_SX300.jpg'
                             },
                             {
                                 title: 'Inception',
                                 year: '2010',
                                 genre: 'Action, Sci-Fi',
-                                rating: '8.8',
                                 img: 'https://m.media-amazon.com/images/M/MV5BMjAxMzY3NjcxNF5BMl5BanBnXkFtZTcwNTI5OTM0Mw@@._V1_SX300.jpg'
                             },
                             {
                                 title: 'Interstellar',
                                 year: '2014',
                                 genre: 'Sci-Fi, Adventure',
-                                rating: '8.7',
                                 img: 'https://m.media-amazon.com/images/M/MV5BZjdkOTU3MDktN2IxOS00OGEyLWFmMjktY2FiMmZkNWIyODZiXkEyXkFqcGdeQXVyMTMxODk2OTU@._V1_SX300.jpg'
                             }
                         ];
@@ -834,7 +882,7 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
                 </div>
             </section>
 
-            <script id="imdbTop100Data" type="application/json" nonce="<%= typeof cspNonce !== 'undefined' ? cspNonce : '' %>"><%- JSON.stringify(typeof allTop100 !== 'undefined' ? allTop100 : (typeof spotlight !== 'undefined' ? spotlight : [])).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029') %></script>
+            <script id="imdbTop100Data" type="application/json" nonce="<%= typeof cspNonce !== 'undefined' ? cspNonce : '' %>"><%- safeJsonForScript(typeof allTop100 !== 'undefined' ? allTop100 : (typeof spotlight !== 'undefined' ? spotlight : [])) %></script>
 
             </div>
         <% } else { %>
@@ -909,12 +957,36 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
                         </dl>
 
                         <!-- Primary Action Buttons -->
-                        <% if (typeof movie.imdbID === 'string' && /^tt\d{1,12}$/.test(movie.imdbID)) { %>
-                            <div class="pt-4">
+                        <% if (typeof movie.imdbID === 'string' && isImdbId(movie.imdbID)) { %>
+                            <div class="pt-4 space-y-2.5">
                                 <a href="https://www.imdb.com/title/<%= encodeURIComponent(movie.imdbID) %>" target="_blank" rel="noopener noreferrer" id="imdbBtn"
                                     class="w-full flex items-center justify-center gap-2 py-2.5 bg-accent-imdb hover:bg-[#e2b507] text-[#181309] font-bold rounded-full transition duration-200 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--projector)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--screen-black)]">
                                     <i class="fab fa-imdb text-lg" aria-hidden="true"></i> View on IMDb <i class="fas fa-external-link-alt text-[11px] opacity-75" aria-hidden="true"></i>
                                 </a>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <button type="button" id="wlSaveBtn" aria-pressed="false"
+                                        data-imdb-id="<%= movie.imdbID %>"
+                                        data-title="<%= movie.Title %>"
+                                        data-year="<%= movie.Year || '' %>"
+                                        data-type="<%= movie.Type || 'movie' %>"
+                                        data-poster="<%= movie.Poster && movie.Poster !== 'N/A' ? movie.Poster : '' %>"
+                                        class="py-2 px-3 rounded-full border border-[var(--rule)] text-xs font-semibold text-slate-200 hover:border-amber-500/50 hover:text-[var(--projector)] transition aria-pressed:bg-amber-500/15 aria-pressed:border-amber-500/50 aria-pressed:text-[#f7dda1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--projector)]">
+                                        Save
+                                    </button>
+                                    <button type="button" id="wlWatchedBtn" aria-pressed="false"
+                                        class="py-2 px-3 rounded-full border border-[var(--rule)] text-xs font-semibold text-slate-200 hover:border-amber-500/50 hover:text-[var(--projector)] transition aria-pressed:bg-amber-500/15 aria-pressed:border-amber-500/50 aria-pressed:text-[#f7dda1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--projector)]">
+                                        Mark watched
+                                    </button>
+                                </div>
+                                <div class="flex flex-wrap items-center justify-between gap-x-2 pt-1">
+                                    <span id="wlRatingLabel" class="text-xs text-slate-400">Your rating</span>
+                                    <div id="wlStars" role="slider" tabindex="0" aria-labelledby="wlRatingLabel"
+                                         aria-valuemin="0" aria-valuemax="5" aria-valuenow="0" aria-valuetext="Unrated"
+                                         title="Choose a half or full star. Select the same rating again to clear.">
+                                        <% for (let star = 0; star < 5; star++) { %><span aria-hidden="true"></span><% } %>
+                                    </div>
+                                </div>
+                                <p id="wlPersonalRateNote" class="text-[11px] text-slate-400 min-h-[1rem]" role="status" aria-live="polite"></p>
                             </div>
                         <% } %>
                     </div>
@@ -967,7 +1039,53 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
                         </p>
                     </div>
 
-                    <!-- Sealed Ratings & Awards Drawer (Hidden by default) -->
+                    <!-- F1: Where to Watch (above Ratings & awards, TMDB/JustWatch attribution) -->
+                    <% if (typeof watchProviders !== 'undefined' && watchProviders && Array.isArray(watchProviders.availableRegions) && watchProviders.availableRegions.length) { %>
+                        <section id="watchProvidersSection" data-imdb-id="<%= movie.imdbID %>" aria-label="Where to watch"
+                            class="bg-[var(--velvet)] rounded-2xl border border-[var(--rule)] p-5 space-y-3">
+                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                <h3 class="text-sm font-semibold text-[var(--linen)]">Where to watch</h3>
+                                <div class="flex items-center gap-2">
+                                    <label for="watchRegionSelect" class="text-xs text-slate-400">Region</label>
+                                    <select id="watchRegionSelect" class="h-8 px-2.5 rounded-lg bg-[#181c23] border border-[var(--rule)] text-xs text-[var(--linen)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--projector)]" style="color-scheme: dark;">
+                                        <% watchProviders.availableRegions.forEach(code => { %>
+                                            <option value="<%= code %>" <%= code === watchProviders.region ? 'selected' : '' %>><%= code %></option>
+                                        <% }) %>
+                                    </select>
+                                </div>
+                            </div>
+                            <p id="watchProvidersStatus" class="sr-only" role="status" aria-live="polite"></p>
+                            <div id="watchProvidersBody" class="space-y-2.5">
+                                <% if (watchProviders.hasExactRegion === false && watchProviders.requestedRegion) { %>
+                                    <p class="text-xs text-slate-400">No listings for <%= watchProviders.requestedRegion %>. Showing <%= watchProviders.region %>.</p>
+                                <% } %>
+                                <% [['Stream', watchProviders.stream], ['Rent', watchProviders.rent], ['Buy', watchProviders.buy]].forEach(([label, items]) => { if (items && items.length) { %>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="text-xs font-medium text-slate-400 w-14 shrink-0"><%= label %></span>
+                                        <ul class="flex flex-wrap items-center gap-2" aria-label="<%= label %> providers">
+                                            <% items.forEach(item => { %>
+                                                <li class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.04] border border-[var(--rule)] text-xs text-[var(--linen)]">
+                                                    <% if (item.logo) { %>
+                                                        <img src="<%= item.logo %>" alt="" width="16" height="16" loading="lazy" class="w-4 h-4 rounded object-cover shrink-0">
+                                                    <% } %>
+                                                    <span><%= item.name %></span>
+                                                </li>
+                                            <% }) %>
+                                        </ul>
+                                    </div>
+                                <% } }); %>
+                                <% if (!watchProviders.stream.length && !watchProviders.rent.length && !watchProviders.buy.length) { %>
+                                    <p class="text-xs text-slate-400">No streaming, rent, or buy listings found for <%= watchProviders.region %>.</p>
+                                <% } %>
+                                <% if (watchProviders.link) { %>
+                                    <a href="<%= watchProviders.link %>" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs text-[var(--projector)] hover:underline mt-1">View regional listings on TMDB</a>
+                                <% } %>
+                            </div>
+                            <p class="text-[11px] text-slate-400 pt-2 border-t border-[var(--rule)]">Streaming availability via <a class="underline hover:text-white" href="https://www.justwatch.com/" target="_blank" rel="noopener noreferrer">JustWatch</a> / <a class="underline hover:text-white" href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer">TMDB</a>.</p>
+                        </section>
+                    <% } %>
+
+                    <!-- Sealed Ratings & Awards Drawer (F0: data withheld from initial HTML until reveal) -->
                     <div class="review-metrics-panel bg-[var(--velvet)] rounded-2xl border border-[var(--rule)] overflow-hidden w-full">
                         <!-- Dropdown Trigger Header -->
                         <button type="button" id="toggleRatingsBtn" aria-expanded="false" aria-controls="ratingsSection"
@@ -984,147 +1102,16 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
                             </div>
                         </button>
 
-                        <!-- Dedicated Review Details Dropdown Content (Hidden by default on page load) -->
-                        <div id="ratingsSection" class="hidden p-6 pt-3 space-y-6 border-t border-[var(--rule)]" style="display: none;">
-                            <div>
-                                <% if (isSeries) { %>
-                                    <div class="tv-rating-heading">
-                                        <h4>Series ratings</h4>
-                                        <p>Critic and viewer scores, with each source's original scale.</p>
-                                    </div>
-                                <% } else { %>
-                                <div class="flex items-center justify-between mb-4">
-                                    <h4 class="text-sm font-semibold text-[var(--linen)]">Critic and viewer scores</h4>
-                                    <span class="text-xs text-slate-400">Original scales</span>
-                                </div>
-                                <% } %>
-
-                                <% const scores = movie.Scores || [
-                                    { label: 'IMDb', value: parseFloat(movie.imdbRating), max: 10, source: 'OMDb' },
-                                    ...(movie.Ratings || []).filter(r => r.Source !== 'Internet Movie Database').map(r => ({ label: r.Source === 'Rotten Tomatoes' ? 'Tomatometer' : r.Source, value: parseFloat(r.Value), max: 100, source: 'OMDb' })),
-                                    { label: 'TMDB', value: movie.tmdbRating, max: 10, source: 'TMDB' }
-                                ].filter(r => Number.isFinite(Number(r.value)) && Number(r.value) > 0); %>
-                                <div class="<%= isSeries ? 'tv-rating-grid' : 'grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3.5' %>">
-                                    <% // TV rings use the rating brand's logo color, not its upstream provider's color.
-                                       // TMDB uses its bright blue logo accent to stay visible on the dark ring track.
-                                       const tvRatingColors = { IMDb: '#f5c518', Tomatometer: '#fa320a', 'Rotten Tomatoes': '#fa320a', Metacritic: '#ffcc33', TMDB: '#01b4e4', TVMaze: '#3c948b' };
-                                       const ratingLogos = {
-                                           IMDb: { file: 'imdb.svg', width: 24 },
-                                           Metacritic: { file: 'metacritic.svg', width: 24 },
-                                           TMDB: { file: 'tmdb.svg', width: 64 },
-                                           TVMaze: { file: 'tvmaze.png', width: 76 }
-                                       };
-                                       scores.forEach(score => {
-                                           const percent = Math.min(100, Math.round(score.value / score.max * 100));
-                                           const isRTCritic = score.label === 'Tomatometer' || score.label === 'Rotten Tomatoes';
-                                           const isFreshCritic = score.value / score.max >= .6;
-                                           // OMDb supplies the critic percentage, not audience scores or certification.
-                                           const logo = isRTCritic
-                                               ? { file: isFreshCritic ? 'rt-critic-fresh.svg' : 'rt-critic-rotten.svg', width: 24, alt: 'Rotten Tomatoes critics: ' + (isFreshCritic ? 'Fresh' : 'Rotten') }
-                                               : (Object.hasOwn(ratingLogos, score.label) ? ratingLogos[score.label] : null);
-                                           const movieRingColor = score.label === 'IMDb' ? '#f5c518' : score.label === 'Tomatometer' ? '#f84a25' : score.label === 'Metacritic' ? '#66cc33' : '#f59e0b';
-                                           const ringColor = score.label === 'TMDB' ? '#01b4e4' : (isSeries ? (tvRatingColors[score.label] || '#94a3b8') : movieRingColor); %>
-                                        <div class="<%= isSeries ? 'tv-rating-card' : 'bg-slate-950/40 p-3.5 rounded-2xl border border-white/5 flex flex-col items-center text-center' %>" role="group" aria-label="<%= score.label %>: <%= score.value %> out of <%= score.max %>" title="via <%= score.source %>">
-                                            <div class="rating-source-mark">
-                                                <% if (logo) { %>
-                                                    <img class="rating-source-logo" data-rating-logo src="/images/ratings/<%= logo.file %>" alt="<%= logo.alt || score.label %>" title="<%= logo.alt || score.label %>" width="<%= logo.width %>" height="24" loading="lazy" decoding="async">
-                                                    <span hidden class="text-[11px] text-slate-300 font-bold"><%= score.label %></span>
-                                                <% } else { %>
-                                                    <span class="text-[11px] text-slate-300 font-bold"><%= score.label %></span>
-                                                <% } %>
-                                                <% if (isRTCritic && !isSeries) { %><span class="ml-1.5 text-[11px] text-slate-300 font-semibold">Critics</span><% } %>
-                                            </div>
-                                            <div class="<%= isSeries ? 'tv-rating-ring' : 'relative w-14 h-14 flex items-center justify-center' %>">
-                                                <svg class="w-full h-full circle-progress" viewBox="0 0 36 36" aria-hidden="true">
-                                                    <circle cx="18" cy="18" r="15.9155" stroke-width="3" stroke="#1e293b" fill="none"/>
-                                                    <circle cx="18" cy="18" r="15.9155" pathLength="100" stroke-dasharray="<%= percent %> 100" stroke-width="3" stroke-linecap="round" stroke="<%= ringColor %>" fill="none"/>
-                                                </svg>
-                                                <% if (isSeries) { %>
-                                                    <span class="tv-rating-value"><%= score.value %><small>/<%= score.max %></small></span>
-                                                <% } else { %><span class="absolute text-xs font-black text-white"><%= score.value %><span class="block text-[11px] text-slate-300">/<%= score.max %></span></span><% } %>
-                                            </div>
-                                            <% if (isSeries) { %>
-                                                <p class="tv-rating-source"><%= isRTCritic || score.label === 'Metacritic' ? 'Critic score' : ['IMDb', 'TMDB', 'TVMaze'].includes(score.label) ? 'Viewer score' : 'Rating' %><small>via <%= score.source %></small></p>
-                                                <% if (score.votes) { %><span class="tv-rating-votes"><%= typeof score.votes === 'number' ? score.votes.toLocaleString('en-US') : score.votes %> votes</span><% } %>
-                                            <% } else { %>
-                                            <% if (score.votes) { %><span class="text-[11px] text-slate-400 mt-2"><%= score.votes %> votes</span><% } %>
-                                            <span class="text-[11px] text-slate-400 mt-1">via <%= score.source %></span>
-                                            <% } %>
-                                        </div>
-                                    <% }) %>
-                                </div>
-                                <% if (isSeries && !scores.length) { %><p class="tv-rating-empty">No ratings are available for this series yet.</p><% } %>
+                        <!-- F0: Hydrated on demand from GET /api/title/:imdbId/signals via public/signals.js -->
+                        <div id="ratingsSection" data-imdb-id="<%= movie.imdbID %>" class="hidden p-6 pt-3 space-y-6 border-t border-[var(--rule)]" style="display: none;">
+                            <p id="signalsStatus" class="sr-only" role="status" aria-live="polite"></p>
+                            <p id="signalsPersonalRating" hidden class="text-xs font-semibold text-[#f7dda1] pb-2 border-b border-[var(--rule)]"></p>
+                            <div id="ratingsContent">
+                                <p class="score-empty">Open this panel to load ratings and awards.</p>
                             </div>
-
-                            <% const awardCards = awardPresentations(movie); %>
-                            <% if (awardCards.length) { %>
-                                <svg class="award-glyph-definitions" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><defs>
-                                    <symbol id="award-glyph-film" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="7" r="1.5"/><circle cx="7.5" cy="13" r="1.5"/><circle cx="16.5" cy="13" r="1.5"/><circle cx="12" cy="17" r="1.5"/><path d="M18 19h4"/></symbol>
-                                    <symbol id="award-glyph-show" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="m8 2 4 4 4-4M8 23h8"/></symbol>
-                                    <symbol id="award-glyph-people" viewBox="0 0 24 24"><circle cx="9" cy="7" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6M18 13a5 5 0 0 1 3 5v3"/></symbol>
-                                    <symbol id="award-glyph-trophy" viewBox="0 0 24 24"><path d="M8 3h8v7a4 4 0 0 1-8 0V3ZM8 5H4v3a4 4 0 0 0 4 4M16 5h4v3a4 4 0 0 1-4 4M12 14v5M8 21h8"/></symbol>
-                                </defs></svg>
-                            <% } %>
-                            <% awardCards.forEach(card => { %>
-                                <section class="award-card" aria-label="<%= card.name %>" data-award-body="<%= card.emmy ? 'emmys' : 'oscars' %>">
-                                    <header class="award-header">
-                                        <div class="award-emblem" aria-hidden="true">
-                                            <% if (card.emmy) { %>
-                                                <svg width="36" height="46" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="8" width="24" height="17" rx="3"/><path d="m11 3 5 5 5-5M11 29h10"/><path d="m16 12 1.2 3.5H21l-3 2.2 1.2 3.6-3.2-2.2-3.2 2.2 1.2-3.6-3-2.2h3.8z"/></svg>
-                                            <% } else { %>
-                                                <img class="oscar-statuette" src="/images/awards/oscar-statuette.png" alt="" width="36" height="92" decoding="async">
-                                            <% } %>
-                                        </div>
-                                        <div class="award-header-copy">
-                                            <h4 class="award-body-name"><%= card.name %></h4>
-                                            <p class="award-summary"><%= card.summary %></p>
-                                            <% if (card.meta) { %><p class="award-meta"><%= card.meta %></p><% } %>
-                                            <% if (card.accessible) { %><span class="sr-only"><%= card.accessible %></span><% } %>
-                                        </div>
-                                    </header>
-                                    <% card.sections.forEach(section => {
-                                        const sectionId = card.id + '-' + section.kind;
-                                        const status = section.kind === 'wins' ? 'Won' : section.kind === 'nominations' ? 'Nominated' : 'Recorded'; %>
-                                        <section class="award-section award-section--<%= section.kind %>" aria-labelledby="<%= sectionId %>-heading">
-                                            <h5 class="award-section-heading" id="<%= sectionId %>-heading"><%= section.heading %><% if (section.count !== null) { %><span class="award-section-count"><%= section.count %></span><% } %></h5>
-                                            <% section.slots.forEach(slot => {
-                                                const listId = sectionId + '-' + slot.kind;
-                                                const collapse = slot.kind === 'people' && section.kind !== 'wins' && slot.rows.length > AWARD_COLLAPSE_LIMIT;
-                                                const glyph = slot.kind === 'people' ? 'people' : card.emmy ? 'show' : 'film'; %>
-                                                <section class="award-slot award-slot--<%= slot.kind %>" aria-labelledby="<%= listId %>-heading">
-                                                    <h6 class="award-slot-heading" id="<%= listId %>-heading"><svg class="award-slot-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#award-glyph-<%= glyph %>"/></svg><%= slot.label %></h6>
-                                                    <ul class="<%= slot.kind === 'film' ? 'award-film-list' + (section.kind !== 'wins' ? ' award-film-list--chips' : '') : 'award-list' %>" id="<%= listId %>" aria-label="<%= (card.emmy ? 'Emmy' : 'Oscar') + ' ' + (section.kind === 'wins' ? 'wins' : section.kind === 'nominations' ? 'nominations' : 'recorded categories') + (slot.kind === 'film' ? ': ' + slot.label : '') %>">
-                                                        <% slot.rows.forEach((row, index) => { %>
-                                                            <% if (slot.kind === 'film') { %>
-                                                                <li class="<%= section.kind === 'wins' ? 'award-film-band' : 'award-film-chip' %>" aria-label="<%= status + ': ' + row.label %>">
-                                                                    <% if (section.kind !== 'wins' || card.emmy) { %><svg class="award-film-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#award-glyph-<%= glyph %>"/></svg><% } %>
-                                                                    <span class="award-film-label"><%= row.label %></span>
-                                                                    <% if (section.kind === 'wins') { %><span class="award-film-status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#award-glyph-trophy"/></svg>Won</span><% } %>
-                                                                </li>
-                                                            <% } else { %>
-                                                                <li class="award-row<%= row.values.length ? ' award-row--valued' + (row.values.length >= 3 ? ' award-row--many' : '') : '' %>" aria-label="<%= status + ': ' + row.label + (row.values.length ? ', ' + row.values.join(', ') : '') %>"<% if (collapse && index >= AWARD_COLLAPSE_LIMIT) { %> hidden data-award-overflow<% } %>>
-                                                                    <div class="award-category"><span><%= row.label %></span><% if (section.kind === 'wins') { %><span class="sr-only"><%= 'Won: ' + row.label + (row.values.length ? ', ' + row.values.join(', ') : '') %></span><% } %></div>
-                                                                    <% if (row.values.length) { %>
-                                                                        <ul class="award-names" aria-label="<%= row.song ? 'Song titles' : 'Nominees' %>">
-                                                                            <% row.values.forEach(value => { %><li class="award-name-item"><span class="award-person"><% if (row.song) { %><em>“<%= value %>”</em><% } else { %><%= value %><% } %></span></li><% }) %>
-                                                                        </ul>
-                                                                    <% } %>
-                                                                </li>
-                                                            <% } %>
-                                                        <% }) %>
-                                                    </ul>
-                                                    <% if (collapse) { %><button type="button" class="award-expand" data-award-toggle data-award-count="<%= slot.rows.length %>" aria-expanded="false" aria-controls="<%= listId %>">Show all <%= slot.rows.length %> categories</button><% } %>
-                                                </section>
-                                            <% }) %>
-                                        </section>
-                                    <% }) %>
-                                    <footer class="award-footer">
-                                        <p>via <%= card.source %></p>
-                                        <% if (!card.emmy) { %><p>Oscar statuette ©A.M.P.A.S.®</p><% } %>
-                                    </footer>
-                                </section>
-                            <% }); %>
-                            <% if (!isSeries && hasValue(movie.Awards)) { %><p class="text-xs text-slate-300 pt-4 border-t border-white/5"><%= movie.Awards %></p><% } %>
+                            <noscript>
+                                <p class="score-empty">Enable JavaScript to reveal ratings and awards on demand.</p>
+                            </noscript>
                         </div>
                     </div>
 
@@ -1225,7 +1212,7 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
                                     </div>
                                     <p id="guideStatus" class="sr-only" role="status" aria-live="polite"></p>
                                     <div id="episodeContent" role="region" aria-label="Episodes" aria-busy="false"></div>
-                                    <script id="seriesSeasonData" type="application/json" nonce="<%= typeof cspNonce !== 'undefined' ? cspNonce : '' %>"><%- JSON.stringify(movie.TV ? movie.TV.seasons : []).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029') %></script>
+                                    <script id="seriesSeasonData" type="application/json" nonce="<%= typeof cspNonce !== 'undefined' ? cspNonce : '' %>"><%- safeJsonForScript(movie.TV ? movie.TV.seasons : []) %></script>
                                 </div>
                             <% } %>
                             <!-- Panel 3: Production Details -->
@@ -1236,7 +1223,7 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
                                         <tbody>
                                             <% const specificationRows = [
                                                 ['Language', movie.Language, 'OMDb'], ['Country', movie.Country, 'OMDb'],
-                                                ['Awards', movie.Awards, 'OMDb'], ['Production', studio.value, studio.source], ['Release Type', movie.Type, 'OMDb'],
+                                                ['Production', studio.value, studio.source], ['Release Type', movie.Type, 'OMDb'],
                                                 ...(isSeries && movie.Metrics ? [ ['Status', movie.Metrics.status.value, movie.Metrics.status.source], ['First aired', movie.Metrics.firstAirDate.value, movie.Metrics.firstAirDate.source], ['Last aired', movie.Metrics.lastAirDate.value, movie.Metrics.lastAirDate.source] ] : [])
                                             ].filter(row => hasValue(row[1]));
                                             specificationRows.forEach(row => { %>
@@ -1335,6 +1322,8 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
         let guideActiveSeason = null;
         let guideController = null;
         const guideResponses = new Map();
+        const guideRatedResponses = new Map();
+        let guideShowRatings = false;
         function guideElement(tag, className, content) {
             const el = document.createElement(tag);
             if (className) el.className = className;
@@ -1461,8 +1450,10 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
             metadataLine.title = [sources.airDate ? 'Air date: ' + sources.airDate : '', sources.runtime ? 'Runtime: ' + sources.runtime : ''].filter(Boolean).join('; ');
             information.append(metadataLine);
             const score = guideElement('span', 'episode-score');
-            if (Number.isFinite(Number(episode.rating)) && Number(episode.rating) > 0 && Number(episode.rating) <= 10) score.append(guideRatingBadge(episode.rating, episode.ratingSource));
-            else score.append(guideElement('span', 'episode-rating-unavailable', 'Not rated'));
+            if (guideShowRatings) {
+                if (Number.isFinite(Number(episode.rating)) && Number(episode.rating) > 0 && Number(episode.rating) <= 10) score.append(guideRatingBadge(episode.rating, episode.ratingSource));
+                else score.append(guideElement('span', 'episode-rating-unavailable', 'Not rated'));
+            }
             const future = Date.parse(episode.airTimestamp || episode.airDate) > Date.now();
             if (future) information.append(guideElement('span', 'episode-upcoming', 'Upcoming'));
             preview.append(number, still, information, score, guideChevron());
@@ -1489,21 +1480,64 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
             document.getElementById('seasonRating').textContent = '';
             guideLoading();
             try {
-                const data = (!retry && guideResponses.get(number)) || await guideJSON('/api/title/' + encodeURIComponent(panel.dataset.imdbId) + '/seasons/' + number, guideController);
+                const wantsRatings = guideShowRatings;
+                const cacheMap = wantsRatings ? guideRatedResponses : guideResponses;
+                const endpoint = '/api/title/' + encodeURIComponent(panel.dataset.imdbId) + '/seasons/' + number + (wantsRatings ? '?ratings=1' : '');
+                const data = (!retry && cacheMap.get(number)) || await guideJSON(endpoint, guideController);
                 if (generation !== guideGeneration) return;
                 if (!Array.isArray(data.episodes)) throw new Error('Invalid episodes');
-                if (!data.partial) guideResponses.set(number, data);
+                if (!data.partial) cacheMap.set(number, data);
                 area.replaceChildren(); area.setAttribute('aria-busy', 'false');
                 const dates = data.episodes.map(e => e.airDate).filter(value => value && Number.isFinite(Date.parse(value))).sort();
-                const dateRange = dates.length ? (dates[0] === dates[dates.length - 1] ? guideDate(dates[0]) : guideDate(dates[0]) + ' – ' + guideDate(dates[dates.length - 1])) : '';
-                document.getElementById('seasonSummary').textContent = [data.episodes.length + (data.episodes.length === 1 ? ' episode' : ' episodes'), dateRange, number === 0 ? 'Excluded from series watch time' : ''].filter(Boolean).join(' · ');
-                const ratingSource = ['IMDb via OMDb', 'TMDB', 'TVMaze'].find(source => data.episodes.some(e => e.ratingSource === source && Number(e.rating) > 0));
-                const ratings = data.episodes.filter(e => e.ratingSource === ratingSource && Number(e.rating) > 0 && Number(e.rating) <= 10).map(e => Number(e.rating));
+                const dateRange = dates.length ? (dates[0] === dates[dates.length - 1] ? guideDate(dates[0]) : guideDate(dates[0]) + ' \u2013 ' + guideDate(dates[dates.length - 1])) : '';
+                document.getElementById('seasonSummary').textContent = [data.episodes.length + (data.episodes.length === 1 ? ' episode' : ' episodes'), dateRange, number === 0 ? 'Excluded from series watch time' : ''].filter(Boolean).join(' \u00b7 ');
                 const average = document.getElementById('seasonRating'); average.replaceChildren();
-                if (ratings.length) {
-                    const description = guideElement('span');
-                    description.append(guideElement('span', 'guide-average-title', 'Season average'), guideElement('span', 'guide-average-description', ratings.length + (ratings.length === 1 ? ' rated episode' : ' rated episodes') + ' · ' + ratingSource));
-                    average.append(guideRatingBadge(ratings.reduce((a,b) => a+b,0) / ratings.length, ratingSource), description);
+                if (wantsRatings) {
+                    const ratingSource = ['IMDb via OMDb', 'TMDB', 'TVMaze'].find(source => data.episodes.some(e => e.ratingSource === source && Number(e.rating) > 0));
+                    const ratings = data.episodes.filter(e => e.ratingSource === ratingSource && Number(e.rating) > 0 && Number(e.rating) <= 10).map(e => Number(e.rating));
+                    if (ratings.length) {
+                        const description = guideElement('span');
+                        description.append(guideElement('span', 'guide-average-title', 'Season average'), guideElement('span', 'guide-average-description', ratings.length + (ratings.length === 1 ? ' rated episode' : ' rated episodes') + ' \u00b7 ' + ratingSource));
+                        average.append(guideRatingBadge(ratings.reduce((a,b) => a+b,0) / ratings.length, ratingSource), description);
+                    }
+                    const ratedEpisodes = data.episodes.filter(e => Number.isFinite(Number(e.rating)) && Number(e.rating) > 0 && Number(e.rating) <= 10);
+                    if (ratedEpisodes.length) {
+                        const strip = guideElement('div', 'episode-bar-strip');
+                        strip.setAttribute('role', 'region');
+                        strip.setAttribute('aria-label', guideSeasonLabel(number) + ' episode ratings out of 10');
+                        const header = guideElement('div', 'episode-bar-strip-header');
+                        header.append(guideElement('span', '', 'Episode ratings (0\u201310 scale)'), guideElement('span', '', ratedEpisodes.length + ' of ' + data.episodes.length + ' rated'));
+                        const grid = guideElement('div', 'episode-bar-grid');
+                        const table = guideElement('table', 'sr-only');
+                        const thead = guideElement('thead');
+                        const hrow = guideElement('tr');
+                        hrow.append(guideElement('th', '', 'Episode'), guideElement('th', '', 'Title'), guideElement('th', '', 'Rating'), guideElement('th', '', 'Source'));
+                        thead.append(hrow);
+                        const tbody = guideElement('tbody');
+                        ratedEpisodes.forEach(ep => {
+                            const val = Number(ep.rating);
+                            const btn = guideElement('button', 'episode-bar-btn');
+                            btn.type = 'button';
+                            btn.setAttribute('aria-label', 'Episode ' + ep.number + ': ' + (ep.title || 'Untitled') + ', ' + val.toFixed(1) + ' out of 10' + (ep.ratingSource ? ' via ' + ep.ratingSource : ''));
+                            const track = guideElement('span', 'episode-bar-track');
+                            track.setAttribute('aria-hidden', 'true');
+                            const fill = guideElement('span', 'episode-bar-fill');
+                            fill.style.height = Math.max(4, Math.min(100, Math.round(val * 10))) + '%';
+                            track.append(fill);
+                            btn.append(track, guideElement('span', '', String(ep.number)));
+                            btn.addEventListener('click', () => {
+                                const target = document.getElementById('guide-ep-' + ep.number);
+                                if (target) { target.open = true; target.querySelector('summary')?.focus(); }
+                            });
+                            grid.append(btn);
+                            const tr = guideElement('tr');
+                            tr.append(guideElement('td', '', ep.number), guideElement('td', '', ep.title || 'Untitled'), guideElement('td', '', val.toFixed(1) + '/10'), guideElement('td', '', ep.ratingSource || ''));
+                            tbody.append(tr);
+                        });
+                        table.append(thead, tbody);
+                        strip.append(header, grid, table);
+                        area.append(strip);
+                    }
                 }
                 if (data.partial) {
                     const notice = guideElement('div', 'guide-notice', 'Some sources are unavailable. These episode details may be incomplete.');
@@ -1511,7 +1545,13 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
                 }
                 if (!data.episodes.length) { guideMessage('No episodes listed yet', 'Choose another season, or check back when episode details become available.', data.partial ? () => loadGuideSeason(number, true) : null); return; }
                 const list = guideElement('ol', 'guide-episode-list'); list.setAttribute('aria-label', guideSeasonLabel(number) + ' episodes');
-                data.episodes.forEach(episode => list.append(guideEpisode(episode))); area.append(list);
+                data.episodes.forEach(episode => {
+                    const li = guideEpisode(episode);
+                    const det = li.querySelector('details');
+                    if (det) det.id = 'guide-ep-' + episode.number;
+                    list.append(li);
+                });
+                area.append(list);
                 guideAnnounce(guideSeasonLabel(number) + ', ' + data.episodes.length + ' episodes loaded.');
             } catch {
                 if (generation !== guideGeneration) return;
@@ -1520,7 +1560,11 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
             }
         }
         document.addEventListener('DOMContentLoaded', () => {
-            document.getElementById('guideShowRatings')?.addEventListener('change', event => document.getElementById('episodesTab').classList.toggle('guide-ratings-visible', event.target.checked));
+            document.getElementById('guideShowRatings')?.addEventListener('change', event => {
+                guideShowRatings = Boolean(event.target.checked);
+                document.getElementById('episodesTab').classList.toggle('guide-ratings-visible', guideShowRatings);
+                if (guideActiveSeason !== null) loadGuideSeason(guideActiveSeason);
+            });
         });
 
         /* Submitted searches are a separate view; title links remain normal exact-ID navigations. */
@@ -1636,7 +1680,7 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
             }
         }
         async function showResults(state, { push = false, restore = false, retry = false } = {}) {
-            if (/^tt\d{7,9}$/.test(state.query.trim())) {
+            if (/^tt\d{7,10}$/.test(state.query.trim())) {
                 const params = new URLSearchParams({ title: state.query.trim() });
                 if (activeResults) { saveResultsPosition(); params.set('from', resultsURL(activeResults)); }
                 location.assign('/search?' + params); return;
@@ -2228,14 +2272,7 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
                 }
             });
 
-            // Bind explicit click event listener to toggleRatingsBtn
-            const toggleRatingsBtn = document.getElementById('toggleRatingsBtn');
-            if (toggleRatingsBtn) {
-                toggleRatingsBtn.addEventListener('click', (e) => {
-                    e.preventDefault();
-                    toggleRatings();
-                });
-            }
+            // F0: #toggleRatingsBtn is bound by public/signals.js to lazy-fetch /api/title/:imdbId/signals.
 
             // Bind explicit click event listener to shuffleSpotlightBtn
             const shuffleSpotlightBtn = document.getElementById('shuffleSpotlightBtn');
@@ -2255,6 +2292,9 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
         </button>
         <img id="modalPosterImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3C/svg%3E" alt="Enlarged Poster Preview" class="max-h-[85vh] max-w-[90vw] object-contain rounded-2xl shadow-2xl border border-white/15 transform scale-95 transition-transform duration-300">
     </div>
+    <script src="/signals.js" defer></script>
+    <script src="/watch-providers.js" defer></script>
+    <script src="/watchlist.js" defer></script>
     <%- include('cineagent') %>
 </body>
 

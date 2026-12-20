@@ -3,6 +3,7 @@ const path = require('path');
 const ejs = require('ejs');
 const request = require('supertest');
 const { app } = require('../app');
+const { isImdbId, safeJsonForScript } = require('../validators');
 
 const templatePath = path.join(__dirname, '../views/index.ejs');
 const template = fs.readFileSync(templatePath, 'utf8');
@@ -18,6 +19,8 @@ describe('Inline JSON script escaping (Patch 1)', () => {
             backToResults: null,
             maxSearchYear: 2031,
             formatWatchTime: () => '',
+            isImdbId,
+            safeJsonForScript,
             spotlight: [],
             allTop100: [{ title: payload, year: '2025', img: '' }]
         }, { filename: templatePath });
@@ -48,7 +51,9 @@ describe('Inline JSON script escaping (Patch 1)', () => {
             searchMode: false,
             backToResults: null,
             maxSearchYear: 2031,
-            formatWatchTime: () => ''
+            formatWatchTime: () => '',
+            isImdbId,
+            safeJsonForScript
         }, { filename: templatePath });
         const match = html.match(/<script id="seriesSeasonData"[^>]*>([\s\S]*?)<\/script>/);
         expect(match).not.toBeNull();
@@ -76,14 +81,14 @@ describe('CSP nonce and inline handler removal (Patch 10)', () => {
     test('IMDb button validates ID and sets rel=noopener noreferrer (Patch 11)', () => {
         const validHtml = ejs.render(template, {
             movie: { Type: 'movie', Title: 'Test', imdbID: 'tt0096895', Poster: 'N/A', Scores: [], Ratings: [], Oscars: [] },
-            error: null, searchMode: false, backToResults: null, maxSearchYear: 2031, formatWatchTime: () => ''
+            error: null, searchMode: false, backToResults: null, maxSearchYear: 2031, formatWatchTime: () => '', isImdbId, safeJsonForScript
         }, { filename: templatePath });
         expect(validHtml).toContain('href="https://www.imdb.com/title/tt0096895"');
         expect(validHtml).toContain('rel="noopener noreferrer"');
 
         const badHtml = ejs.render(template, {
             movie: { Type: 'movie', Title: 'Test', imdbID: 'tt123" onclick="evil()', Poster: 'N/A', Scores: [], Ratings: [], Oscars: [] },
-            error: null, searchMode: false, backToResults: null, maxSearchYear: 2031, formatWatchTime: () => ''
+            error: null, searchMode: false, backToResults: null, maxSearchYear: 2031, formatWatchTime: () => '', isImdbId, safeJsonForScript
         }, { filename: templatePath });
         expect(badHtml).not.toContain('id="imdbBtn"');
     });

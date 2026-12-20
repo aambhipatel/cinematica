@@ -5,7 +5,10 @@
     </svg>
     <span class="ca-open-label">Ask CineAgent</span>
 </button>
-<dialog id="ca-panel" aria-labelledby="ca-title">
+<dialog id="ca-panel" aria-labelledby="ca-title"
+    data-context-imdb-id="<%= typeof movie !== 'undefined' && movie && typeof isImdbId === 'function' && isImdbId(movie.imdbID) ? movie.imdbID : '' %>"
+    data-context-title="<%= typeof movie !== 'undefined' && movie && movie.Title ? movie.Title : '' %>"
+    data-context-type="<%= typeof movie !== 'undefined' && movie && movie.Type === 'series' ? 'series' : (typeof movie !== 'undefined' && movie ? 'movie' : '') %>">
     <header class="ca-header">
         <h2 id="ca-title">Cine<span>Agent</span></h2>
         <button id="ca-clear" type="button">Clear chat</button>
@@ -13,6 +16,10 @@
             <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M6 18L18 6"/></svg>
         </button>
     </header>
+    <div id="ca-context-chip" class="ca-context-chip" hidden aria-label="Active title context">
+        <span id="ca-context-label"></span>
+        <button id="ca-context-dismiss" type="button" aria-label="Clear active title context">&times;</button>
+    </div>
     <section id="ca-account" hidden data-enabled="<%= typeof localLogin !== 'undefined' && localLogin %>" aria-label="ChatGPT account">
         <div class="ca-connection">
             <strong id="ca-status" role="status">Offline</strong>

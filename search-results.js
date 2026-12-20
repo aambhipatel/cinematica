@@ -1,10 +1,11 @@
 const { HOUR, image, parseRetryAfter } = require('./aggregation');
+const { isImdbId } = require('./validators');
 const OMDB_SEARCH_URL = 'https://www.omdbapi.com/';
 const OMDB_HOST = new URL(OMDB_SEARCH_URL).host;
 const RESULT_PREFIX = 'v1:results:';
 const RESULT_CACHE_LIMIT = 100;
 const normalizeQuery = q => q.trim().replace(/\s+/g, ' ');
-const exactId = q => /^tt\d{7,9}$/.test(q);
+const exactId = isImdbId;
 const detailKey = id => 'v4:details:' + id;
 const resultsKey = state => RESULT_PREFIX + JSON.stringify([normalizeQuery(state.query).toLowerCase(), state.page, state.type, state.year]);
 function searchError(status, code, message) { return Object.assign(new Error(message), { status, code }); }

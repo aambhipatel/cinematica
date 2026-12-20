@@ -1,7 +1,12 @@
+const { LRUCache } = require('lru-cache');
+const { isImdbId, safeHttpsUrl } = require('./validators');
+
 const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 const PARTIAL_TTL = 60 * 1000;
 const SCHEMA = 'v3';
-const validId = id => typeof id === 'string' && /^tt\d{1,12}$/.test(id);
+const TMDB_MIN_EPISODE_VOTES = 5;
+const validId = isImdbId;
 const present = value => value !== undefined && value !== null && value !== '' && value !== 'N/A';
 const positive = value => Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : null;
 const text = value => typeof value === 'string' ? value.replace(/<[^>]*>/g, '').trim() : '';
@@ -12,6 +17,74 @@ const image = value => {
         return url.protocol === 'https:' && ['m.media-amazon.com', 'image.tmdb.org', 'static.tvmaze.com'].includes(url.hostname) ? url.href : null;
     } catch { return null; }
 };
+const providerCacheKey = id => `v1:providers:${id}`;
+const imdbBridgeKey = (mediaType, tmdbId) => `v1:ext:${mediaType}:${tmdbId}`;
+
+function normalizeProviderList(items) {
+    return list(items)
+        .filter(p => p && Number.isInteger(p.provider_id) && typeof p.provider_name === 'string' && p.provider_name.trim())
+        .map(p => ({
+            i: p.provider_id,
+            n: text(p.provider_name),
+            p: (typeof p.logo_path === 'string' && /^\/[A-Za-z0-9_.-]+$/.test(p.logo_path)) ? p.logo_path : null
+        }));
+}
+
+// Store slim logo paths to keep V8 heap bounded; expand full URLs only when serving a single region.
+function normalizeWatchProviders(data) {
+    const raw = data?.results || data?.['watch/providers']?.results;
+    if (!raw || typeof raw !== 'object') return null;
+    const regions = {};
+    for (const [code, entry] of Object.entries(raw)) {
+        if (!/^[A-Z]{2}$/.test(code) || !entry || typeof entry !== 'object') continue;
+        const s = normalizeProviderList(entry.flatrate);
+        const r = normalizeProviderList(entry.rent);
+        const b = normalizeProviderList(entry.buy);
+        if (!s.length && !r.length && !b.length) continue;
+        const l = safeHttpsUrl(entry.link, ['www.themoviedb.org']);
+        regions[code] = { l, s, r, b };
+    }
+    return Object.keys(regions).length ? regions : null;
+}
+
+function expandProviderItems(items) {
+    return list(items).map(p => ({
+        id: p.i,
+        name: p.n,
+        logo: p.p ? image(`https://image.tmdb.org/t/p/w92${p.p}`) : null
+    }));
+}
+
+function expandWatchRegion(regionMap, requestedRegion = 'US') {
+    if (!regionMap || typeof regionMap !== 'object') return null;
+    const availableRegions = Object.keys(regionMap).sort();
+    if (!availableRegions.length) return null;
+    const region = /^[A-Z]{2}$/.test(requestedRegion) && regionMap[requestedRegion]
+        ? requestedRegion
+        : (regionMap.US ? 'US' : availableRegions[0]);
+    const entry = regionMap[region] || { l: null, s: [], r: [], b: [] };
+    return {
+        region,
+        requestedRegion: /^[A-Z]{2}$/.test(requestedRegion) ? requestedRegion : region,
+        hasExactRegion: Boolean(regionMap[requestedRegion]),
+        availableRegions,
+        source: 'TMDB (JustWatch)',
+        link: safeHttpsUrl(entry.l, ['www.themoviedb.org']),
+        stream: expandProviderItems(entry.s),
+        rent: expandProviderItems(entry.r),
+        buy: expandProviderItems(entry.b)
+    };
+}
+
+function parseAcceptLanguageRegion(header) {
+    if (typeof header !== 'string') return null;
+    for (const part of header.split(',')) {
+        const tag = part.split(';')[0].trim();
+        const match = tag.match(/^[a-z]{2,3}-([A-Z]{2})\b/i);
+        if (match) return match[1].toUpperCase();
+    }
+    return null;
+}
 const metric = (value, source) => ({ value: present(value) ? value : null, source: present(value) ? source : null });
 const searchKey = title => `${SCHEMA}:search:${title.trim().toLowerCase()}`;
 const contextKey = id => `${SCHEMA}:title:${id}`;
@@ -121,7 +194,15 @@ function parseRetryAfter(header, now = Date.now()) {
     return Number.isFinite(until) ? until : now + 60000;
 }
 
-function createAggregation({ httpClient, cache, logger, env = process.env, cooldowns = new Map() }) {
+function createAggregation({
+    httpClient,
+    cache,
+    logger,
+    env = process.env,
+    cooldowns = new Map(),
+    watchProviderCache = new LRUCache({ max: 150, ttl: HOUR }),
+    imdbBridgeCache = new LRUCache({ max: 500, ttl: 7 * DAY })
+}) {
     const pending = new Map();
     const settings = () => ({ omdb: env.OMDB_API_KEY, tmdb: env.TMDB_API_KEY, maze: env.TVMAZE_ENABLED !== 'false', wiki: env.WIKIDATA_ENABLED !== 'false' });
     const remember = (key, value, partial = value.partial) => { cache.set(key, value, { ttl: partial ? PARTIAL_TTL : HOUR }); return value; };
@@ -137,7 +218,7 @@ function createAggregation({ httpClient, cache, logger, env = process.env, coold
             const response = await httpClient.get(url, {
                 params, timeout: Math.max(1, Math.min(4000, state.deadline ? state.deadline - Date.now() : 4000)),
                 maxContentLength: 5 * 1024 * 1024,
-                headers: source === 'Wikidata' ? { Accept: 'application/sparql-results+json', 'User-Agent': 'Cinematica/2.2 (https://github.com/aambhipatel/cinematica; title metadata aggregation)' } : undefined
+                headers: source === 'Wikidata' ? { Accept: 'application/sparql-results+json', 'User-Agent': 'Cinematica/' + require('./package.json').version + ' (https://github.com/aambhipatel/cinematica; title metadata aggregation)' } : undefined
             });
             if (source === 'OMDb' && response.data?.Response === 'False') {
                 if (/limit|key|invalid|too many/i.test(response.data.Error || '')) state.partial = true;
@@ -202,7 +283,12 @@ function createAggregation({ httpClient, cache, logger, env = process.env, coold
             const found = await tmdbGet(`find/${id}`, state, { external_source: 'imdb_id' });
             // OMDb Type is authoritative; never take movie_results for a series.
             const match = isTV ? found?.tv_results?.[0] : found?.movie_results?.[0];
-            if (match?.id) { tmdbId = match.id; tmdb = await tmdbGet(`${isTV ? 'tv' : 'movie'}/${tmdbId}`, state, { append_to_response: 'credits' }); }
+            if (match?.id) {
+                tmdbId = match.id;
+                tmdb = await tmdbGet(`${isTV ? 'tv' : 'movie'}/${tmdbId}`, state, { append_to_response: 'credits,watch/providers' });
+                const normalizedProviders = normalizeWatchProviders(tmdb);
+                if (normalizedProviders) watchProviderCache.set(providerCacheKey(id), normalizedProviders);
+            }
             if (isTV && settings().maze) maze = await get('TVMaze', 'https://api.tvmaze.com/lookup/shows', { imdb: id }, state);
             let seasons = list(tmdb?.seasons).filter(Boolean).map(s => ({ number: s.season_number, episodeCount: s.episode_count, airDate: s.air_date, source: 'TMDB' }));
             let mazeSeasons = [];
@@ -232,7 +318,11 @@ function createAggregation({ httpClient, cache, logger, env = process.env, coold
             const number = Number(source === 'TMDB' ? e.episode_number : source === 'OMDb' ? e.Episode : e.number);
             const special = n === 0 || source === 'TVMaze' && (e.type === 'significant_special' || e.type === 'insignificant_special' || !e.number);
             const runtime = positive(e.runtime || (typeof e.Runtime === 'string' ? parseInt(e.Runtime, 10) : null));
-            const rating = source === 'OMDb' ? positive(e.imdbRating) : source === 'TMDB' ? (positive(e.vote_count) ? positive(e.vote_average) : null) : positive(e.rating?.average);
+            const rating = source === 'OMDb'
+                ? positive(e.imdbRating)
+                : source === 'TMDB'
+                    ? (Number(e.vote_count) >= TMDB_MIN_EPISODE_VOTES ? positive(e.vote_average) : null)
+                    : positive(e.rating?.average);
             const rawDate = source === 'OMDb' ? e.Released : e.air_date || e.airdate;
             const parsedDate = Date.parse(rawDate);
             return {
@@ -358,7 +448,54 @@ function createAggregation({ httpClient, cache, logger, env = process.env, coold
         const partial = state.partial || context.partial || stats?.partial || seasonResults.some(s => s.partial);
         return { ...movie, Metrics: metrics, Scores: scores, Emmys: honors, DetailedCast: detailedCast, Poster: posters[0]?.value || null, PosterSources: posters, TV: context.isTV ? { seasons, ...stats } : null, Partial: Boolean(partial) };
     }
-    return { resolveTitle, getSeason, enrichMovie, remember, settings, cooldowns };
+    // TMDB-only watch-provider cache miss path (Invariant #7: never calls OMDb or TVMaze).
+    async function fetchWatchProviders(id, log = logger) {
+        if (!validId(id)) return { regionMap: null, upstreamCalls: 0, cacheHit: false };
+        const key = providerCacheKey(id);
+        const cached = watchProviderCache.get(key);
+        if (cached) return { regionMap: cached, upstreamCalls: 0, cacheHit: true };
+        if (!settings().tmdb) return { regionMap: null, upstreamCalls: 0, cacheHit: false, unavailable: true };
+        return once(key, async () => {
+            const state = { partial: false, deadline: Date.now() + 8000 };
+            let upstreamCalls = 0;
+            upstreamCalls += 1;
+            const found = await tmdbGet(`find/${id}`, state, { external_source: 'imdb_id' });
+            const movieMatch = found?.movie_results?.[0];
+            const tvMatch = found?.tv_results?.[0];
+            const target = movieMatch?.id ? { type: 'movie', tmdbId: movieMatch.id }
+                : tvMatch?.id ? { type: 'tv', tmdbId: tvMatch.id } : null;
+            if (!target) return { regionMap: null, upstreamCalls, cacheHit: false };
+            upstreamCalls += 1;
+            const rawProviders = await tmdbGet(`${target.type}/${target.tmdbId}/watch/providers`, state);
+            const normalized = normalizeWatchProviders(rawProviders);
+            if (normalized) watchProviderCache.set(key, normalized);
+            log?.info({ imdbId: id, upstreamCalls, found: Boolean(normalized), event: 'watch_providers_filled' }, 'Watch providers fetched from TMDB');
+            return { regionMap: normalized, upstreamCalls, cacheHit: false };
+        });
+    }
+
+    // F7a: resolve TMDB (mediaType, tmdbId) -> IMDb ID using external_ids (0 OMDb calls).
+    async function resolveTmdbToImdb(mediaType, tmdbId, log = logger) {
+        if (!['movie', 'tv'].includes(mediaType) || !/^[1-9]\d{0,9}$/.test(String(tmdbId))) {
+            return { imdbId: null, cacheHit: false, invalid: true };
+        }
+        const key = imdbBridgeKey(mediaType, tmdbId);
+        if (imdbBridgeCache.has(key)) {
+            return { imdbId: imdbBridgeCache.get(key), cacheHit: true };
+        }
+        if (!settings().tmdb) return { imdbId: null, cacheHit: false, unavailable: true };
+        return once(key, async () => {
+            const state = { partial: false, deadline: Date.now() + 4000 };
+            const data = await tmdbGet(`${mediaType}/${tmdbId}/external_ids`, state);
+            if (!data && state.partial) return { imdbId: null, cacheHit: false, unavailable: true };
+            const resolved = isImdbId(data?.imdb_id) ? data.imdb_id : null;
+            imdbBridgeCache.set(key, resolved);
+            log?.info({ mediaType, tmdbId: Number(tmdbId), found: Boolean(resolved), event: 'tmdb_resolve_fetched' }, 'TMDB external_ids resolved');
+            return { imdbId: resolved, cacheHit: false };
+        });
+    }
+
+    return { resolveTitle, getSeason, enrichMovie, remember, settings, cooldowns, watchProviderCache, imdbBridgeCache, fetchWatchProviders, resolveTmdbToImdb };
 }
 
-module.exports = { createAggregation, aggregateMetric, computeTVStats, parseEmmys, formatWatchTime, money, aired, validId, present, image, metric, mapLimit, parseRetryAfter, searchKey, contextKey, seasonKey, HOUR, PARTIAL_TTL };
+module.exports = { createAggregation, aggregateMetric, computeTVStats, parseEmmys, formatWatchTime, money, aired, validId, present, image, metric, mapLimit, parseRetryAfter, normalizeWatchProviders, expandWatchRegion, parseAcceptLanguageRegion, providerCacheKey, imdbBridgeKey, TMDB_MIN_EPISODE_VOTES, searchKey, contextKey, seasonKey, HOUR, DAY, PARTIAL_TTL };

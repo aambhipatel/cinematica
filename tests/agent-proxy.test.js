@@ -151,3 +151,37 @@ test('proxy returns 504 when upstream hangs past its own timeout (Patch 8)', asy
     expect(res.body.error.code).toBe('AGENT_TIMEOUT');
     expect(Date.now() - started).toBeLessThan(1000);
 });
+
+test('F4: proxy enriches page_context strictly from cache and ignores client title', async () => {
+    const { LRUCache } = require('lru-cache');
+    const { detailKey } = require('../search-results');
+    const cache = new LRUCache({ max: 10, ttl: 60000 });
+    cache.set(detailKey('tt1375666'), {
+        Title: 'Inception', Year: '2010', Genre: 'Action, Sci-Fi', Director: 'Christopher Nolan',
+        Plot: 'A thief steals corporate secrets through dream-sharing technology.'
+    });
+    const proxyClient = { post: jest.fn(async () => ({ data: { reply: 'ok', results: [] } })) };
+    const ctxApp = express().use('/api/agent', createAgentProxy({ client: proxyClient, logger, cache, max: 10 }));
+
+    await request(ctxApp).post('/api/agent/chat')
+        .set('Host', 'example.test').set('Origin', 'http://example.test')
+        .send({ message: 'something like this', page_context: { imdb_id: 'tt1375666', type: 'movie', title: 'EVIL INJECTED TITLE' } })
+        .expect(200);
+    const forwarded = proxyClient.post.mock.calls[0][1].page_context;
+    expect(forwarded).toMatchObject({ imdb_id: 'tt1375666', type: 'movie', available: true, title: 'Inception', year: 2010 });
+    expect(forwarded.title).not.toContain('EVIL');
+
+    // Cache miss forwards available: false
+    await request(ctxApp).post('/api/agent/chat')
+        .set('Host', 'example.test').set('Origin', 'http://example.test')
+        .send({ message: 'what is this about?', page_context: { imdb_id: 'tt9999999', type: 'movie' } })
+        .expect(200);
+    expect(proxyClient.post.mock.calls[1][1].page_context).toEqual({ imdb_id: 'tt9999999', type: 'movie', available: false });
+
+    // /context/clear forwards cleanly
+    await request(ctxApp).post('/api/agent/context/clear')
+        .set('Host', 'example.test').set('Origin', 'http://example.test')
+        .send({})
+        .expect(200);
+    expect(proxyClient.post.mock.calls[2][0]).toBe('/context/clear');
+});

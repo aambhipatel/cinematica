@@ -92,11 +92,26 @@ class Recommend(Agent):
                 re.IGNORECASE,
             ):
                 ref = session.reference(target)
-                found = (
-                    query(self.db, PROJECTION + " WHERE t.id=?", (ref["id"],))
-                    if ref
-                    else []
-                )
+                if ref and "id" in ref:
+                    found = query(self.db, PROJECTION + " WHERE t.id=?", (ref["id"],))
+                elif ref and ref.get("imdb_id"):
+                    found = query(
+                        self.db, PROJECTION + " WHERE t.imdb_id=?", (ref["imdb_id"],)
+                    )
+                    if not found and ref.get("available"):
+                        found = [
+                            {
+                                "id": -1,
+                                "title": ref.get("title") or "",
+                                "year": ref.get("year"),
+                                "genres": ",".join(ref.get("genres") or []),
+                                "rating": None,
+                                "language": None,
+                                "overview": ref.get("overview") or "",
+                            }
+                        ]
+                else:
+                    found = []
             else:
                 found = named(self.db, target)
                 filters = Filters()
@@ -116,25 +131,44 @@ class Recommend(Agent):
                 filters = parsed.filters
         picks = self.rank(filters, seed, message)
         session.filters = filters
-        return self.present(session, picks)
+        show_ratings = filters.min_rating is not None or bool(
+            re.search(
+                r"\b(rat(?:ing|ed|ings)|scores?|imdb|rotten tomatoes|metacritic|out of 10|/10)\b",
+                message,
+                re.IGNORECASE,
+            )
+        )
+        return self.present(session, picks, include_ratings=show_ratings)
 
-    def present(self, session, picks):
+    def present(self, session, picks, include_ratings=False):
         session.remember(picks)
         lines = []
         for i, row in enumerate(picks, 1):
             names = " and ".join(f"{c['title']} ({c['year']})" for c in row["comps"])
             reason = row.get("reason", "")
-            lines.append(
-                f"{i}. {row['title']} ({row['year']}, {row['rating']}/10) {reason}\n   Shares {row['comps'][0]['genre']} with {names}."
+            meta = (
+                f"{row['year']}, {row['rating']}/10"
+                if include_ratings
+                else f"{row['year']}"
             )
+            lines.append(
+                f"{i}. {row['title']} ({meta}) {reason}\n   Shares {row['comps'][0]['genre']} with {names}."
+            )
+        results = [
+            {
+                **(
+                    r
+                    if include_ratings
+                    else {k: v for k, v in r.items() if k != "rating"}
+                ),
+                "score": p["score"],
+                "comps": p["comps"],
+            }
+            for r, p in zip(session.results, picks)
+        ]
         return AgentResult(
             "\n".join(lines) or "No eligible titles with two verified comparisons.",
-            {
-                "results": [
-                    {**r, "score": p["score"], "comps": p["comps"]}
-                    for r, p in zip(session.results, picks)
-                ]
-            },
+            {"results": results},
         )
 
 

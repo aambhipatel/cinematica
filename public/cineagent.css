@@ -41,6 +41,8 @@ body:has(#ca-panel[open]) { overflow: hidden; }
 #ca-panel button:hover:not(:disabled), #ca-panel a:hover { background-color: #ffffff10; }
 #ca-panel :is(p, h2, h3) { margin: 0; }
 #ca-panel .ca-header { display: flex; align-items: center; gap: 12px; padding: 14px 18px 14px 22px; border-bottom: 1px solid var(--ca-border); }
+.ca-context-chip { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 14px 6px 18px; border-bottom: 1px solid var(--ca-border); background: #fbbf2410; color: #f7dda1; font-size: 12px; }
+.ca-context-chip button { min-height: 26px; width: 26px; border-radius: 999px; color: #f7dda1; display: grid; place-items: center; }
 #ca-panel #ca-title { margin-right: auto; font-family: "Instrument Serif", Georgia, serif; font-size: 25px; font-weight: 400; letter-spacing: -.015em; }
 #ca-title span, #ca-panel #ca-create { color: var(--ca-gold); }
 #ca-account { padding: 8px 20px 12px; border-bottom: 1px solid var(--ca-border); font-size: 13px; }

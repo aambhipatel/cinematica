@@ -32,7 +32,7 @@ describe('Search validation and exact IDs', () => {
         expect(validateSearch({ q: 'a', year: '2031' }, 2026).year).toBe('2031');
     });
     test('exact-ID shortcut skips all providers and redirects the results shell', async () => {
-        expect(exactId('tt0096895')).toBe(true); expect(exactId('tt123456789')).toBe(true); expect(exactId('tt123')).toBe(false); expect(exactId('tt1234567890')).toBe(false);
+        expect(exactId('tt0096895')).toBe(true); expect(exactId('tt123456789')).toBe(true); expect(exactId('tt1234567890')).toBe(true); expect(exactId('tt123')).toBe(false); expect(exactId('tt12345678901')).toBe(false);
         const res = await request(app).get('/api/search?q=tt0096895');
         expect(res.body.redirect).toBe('/search?title=tt0096895'); expect(httpClient.get).not.toHaveBeenCalled();
         const page = await request(app).get('/search?q=tt0096895'); expect(page.status).toBe(302); expect(page.headers.location).toBe('/search?title=tt0096895');

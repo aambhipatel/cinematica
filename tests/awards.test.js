@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const ejs = require('ejs');
+const { isImdbId, safeJsonForScript } = require('../validators');
 const templatePath = path.join(__dirname, '../views/index.ejs');
 const template = fs.readFileSync(templatePath, 'utf8');
 // Exercise the actual pure functions kept in EJS; no browser test framework or duplicate implementation.
@@ -10,7 +11,7 @@ const { awardCeremony, awardOrdinal, awardLabel, awardRows, awardPresentations, 
 const dataset = require('../oscar-nominations.json');
 const record = (category, nominees = [], extra = {}) => ({ category, year: '1972', nominees, movies: [{ title: 'Example Film' }], won: false, ...extra });
 function render(movie) {
-    return ejs.render(template, { movie: { Type: 'movie', Title: 'Example Film', Poster: 'N/A', Scores: [], Ratings: [], Oscars: [], ...movie }, error: null, searchMode: false, backToResults: null, maxSearchYear: 2031, formatWatchTime: () => '' }, { filename: templatePath });
+    return ejs.render(template, { movie: { Type: 'movie', Title: 'Example Film', Poster: 'N/A', Scores: [], Ratings: [], Oscars: [], ...movie }, error: null, searchMode: false, backToResults: null, maxSearchYear: 2031, formatWatchTime: () => '', isImdbId, safeJsonForScript }, { filename: templatePath });
 }
 
 describe('Oscar ceremony context', () => {
@@ -81,30 +82,37 @@ describe('Oscar grouping, counts, labels, and ordering', () => {
     });
 });
 
-describe('Shared award component rendering', () => {
-    test('omits all award blocks without records and preserves singular grammar', () => {
+describe('Shared award component rendering (F0: withheld from initial SSR HTML)', () => {
+    test('omits all award blocks from initial HTML even when records exist', () => {
         expect(render({})).not.toContain('class="award-card"');
         const html = render({ Oscars: [record('Best Actor', ['Actor'])] });
-        expect(html).toContain('0 wins · 1 nomination'); expect(html).toContain('Nominations'); expect(html).not.toContain('0 wins · 1 nominations');
+        expect(html).not.toContain('class="award-card"');
+        expect(html).not.toContain('0 wins · 1 nomination');
+        expect(html).toContain('id="ratingsContent"');
     });
-    test('uses real lists, explicit winner labels, song styling, and escaped values', () => {
+    test('awardPresentations preserves singular grammar, song styling, and escaped data', () => {
+        const [card] = awardPresentations({ Title: 'Example Film', Oscars: [record('Best Actor', ['<img src=x>'], { won: true }), record('Best Original Song', ['A Song'])] });
+        expect(card.summary).toBe('1 win · 2 nominations');
+        expect(card.sections[1].rows[0]).toMatchObject({ song: true, values: ['A Song'] });
         const html = render({ Oscars: [record('Best Actor', ['<img src=x>'], { won: true }), record('Best Original Song', ['A Song'])] });
-        expect(html).toContain('aria-label="Won: Best Actor, &lt;img src=x&gt;"'); expect(html).not.toContain('<img src=x>');
-        expect(html).toContain('<em>“A Song”</em>'); expect(html).toContain('aria-label="Oscar wins"');
+        expect(html).not.toContain('<img src=x>');
+        expect(html).not.toContain('aria-label="Oscar wins"');
     });
-    test('collapses only long non-winning category lists; wins never collapse', () => {
+    test('collapses only long non-winning category lists in award data while initial HTML stays sealed', () => {
         const categories = ['Best Picture','Best Director','Best Actor','Best Actress','Best Supporting Actor','Best Supporting Actress','Best Casting'];
-        const html = render({ Oscars: categories.map(category => record(category)) });
-        expect(html).toContain('data-award-toggle'); expect(html).toContain('Show all 7 categories'); expect(html).toContain('hidden data-award-overflow');
-        const wins = render({ Oscars: categories.map(category => record(category, [], { won: true })) });
-        expect(wins).not.toContain(' hidden data-award-overflow'); expect(wins).not.toContain('class="award-expand"');
+        const [nomCard] = awardPresentations({ Title: 'Example Film', Oscars: categories.map(category => record(category)) });
+        expect(nomCard.sections[0].slots[0].rows).toHaveLength(7);
+        const [winCard] = awardPresentations({ Title: 'Example Film', Oscars: categories.map(category => record(category, [], { won: true })) });
+        expect(winCard.sections[0].kind).toBe('wins');
+        expect(render({ Oscars: categories.map(category => record(category)) })).not.toContain('Show all 7 categories');
     });
     test('uses the same component for Emmys and never invents unknown counts or category status', () => {
         const cards = awardPresentations({ Type: 'series', Title: 'Show', Emmys: { wins: 12, nominations: null, source: 'OMDb' } });
         expect(cards[0].summary).toBe('12 wins'); expect(cards[0].sections).toHaveLength(0);
-        const html = render({ Type: 'series', Emmys: { wins: 2, nominations: 3, source: 'Wikidata', recorded: true, categories: ['Drama','Direction'] } });
-        expect(html).toContain('data-award-body="emmys"'); expect(html).toContain('2 wins · 5 nominations');
-        expect(html).toContain('Recorded categories'); expect(html).toContain('incomplete coverage'); expect(html).not.toContain('aria-label="Won: Drama');
+        const [recorded] = awardPresentations({ Type: 'series', Title: 'Show', Emmys: { wins: 2, nominations: 3, source: 'Wikidata', recorded: true, categories: ['Drama','Direction'] } });
+        expect(recorded.summary).toBe('2 wins · 5 nominations');
+        expect(recorded.sections[0].heading).toBe('Recorded categories');
+        expect(render({ Type: 'series', Emmys: { wins: 2, nominations: 3, source: 'Wikidata', recorded: true, categories: ['Drama','Direction'] } })).not.toContain('data-award-body="emmys"');
     });
     test('retains known Emmy categories using shared grouping/order and states', () => {
         const [card] = awardPresentations({ Type:'series', Title:'Show', Emmys:{ wins:2, nominations:3, source:'Fixture', winCategories:['Best Director','Best Director'], nominationCategories:['Best Actor'] } });
@@ -135,18 +143,17 @@ describe('Film/show classification and slots', () => {
         const train = dataset.find(row => row.category === 'Best Original Song' && row.year === '2025' && row.nominees.includes('Train Dreams'));
         expect(awardIsTitleLevel(train, { imdbID: train.movies[0].imdb_id })).toBe(false);
         const html = render({ Title: 'Train Dreams', imdbID: train.movies[0].imdb_id, Oscars: [train] });
-        expect(html).toContain('<em>“Train Dreams”</em>');
-        expect(html).toContain('Cast and crew'); expect(html).not.toContain('class="award-film-chip"');
+        expect(html).not.toContain('Train Dreams”');
+        expect(awardSlots([train], { Title: 'Train Dreams', imdbID: train.movies[0].imdb_id })[0].label).toBe('Cast and crew');
     });
     test.each([{movies:[]}, {movies:[{ title:'Film', imdb_id:'tt1234567' }, { title:'Other film', imdb_id:'tt7654321' }]}])('defaults ambiguous movie collections to crew without throwing', ({movies}) => {
         expect(awardIsTitleLevel({category:'Best Picture',movies,nominees:['Film']}, viewed)).toBe(false);
     });
     test('omits empty slots: film-only shorts and people-only films', () => {
         const short = nomination('Best Animated Short', 'Short Film', ['Short Film'], {won:true});
-        const film = { Title:'Short Film',imdbID:'tt1234567',Oscars:[short] };
-        const html = render(film); expect(html).toContain('The film'); expect(html).not.toContain('Cast and crew');
-        const people = render({imdbID:'tt1234567',Oscars:[nomination('Best Actor','Film',['Actor'])]});
-        expect(people).toContain('Cast and crew'); expect(people).not.toContain('The film');
+        expect(awardSlots([short], { Title:'Short Film',imdbID:'tt1234567' }).map(s => s.label)).toEqual(['The film']);
+        expect(awardSlots([nomination('Best Actor','Film',['Actor'])], { Title:'Film',imdbID:'tt1234567' }).map(s => s.label)).toEqual(['Cast and crew']);
+        expect(render({ Title:'Short Film',imdbID:'tt1234567',Oscars:[short] })).not.toContain('class="award-card"');
     });
     test('orders multiple film awards, then legacy film awards in data order', () => {
         const categories=['Legacy Z','Best Animated Feature','Unique and Artistic Production','Best Picture','Best International Feature Film','Legacy A'];
@@ -165,14 +172,15 @@ describe('Film/show classification and slots', () => {
     });
     test('film slots never collapse; the six-row limit counts crew categories only', () => {
         const filmRows=AWARD_FILM_ORDER.map(category=>nomination(category,'Film',['Film']));
-        const onlyFilm=render({...viewed,Oscars:filmRows}); expect(onlyFilm).not.toContain('class="award-expand"'); expect(onlyFilm).not.toContain(' hidden data-award-overflow');
+        const onlyFilm=awardSlots(filmRows, viewed); expect(onlyFilm).toHaveLength(1); expect(onlyFilm[0].kind).toBe('film');
         const crew=['Best Actor','Best Actress','Best Director','Best Casting','Best Supporting Actor','Best Supporting Actress','Best Film Editing'].map(category=>nomination(category,'Film',['A Person']));
-        const both=render({...viewed,Oscars:[...filmRows,...crew]}); expect(both).toContain('Show all 7 categories');
+        const both=awardSlots([...filmRows,...crew], viewed); expect(both[1].rows).toHaveLength(7);
+        expect(render({...viewed,Oscars:[...filmRows,...crew]})).not.toContain('Show all 7 categories');
     });
     test('renders legacy categories, Best Casting, accessible band/chip labels, and escaped text', () => {
         const html=render({...viewed,Oscars:[nomination('Unique and Artistic Production','Film',['Film'],{won:true}),nomination('Best Picture','Film',['Film']),nomination('Best Casting','Film',['<img src=x>'])]});
-        expect(html).toContain('aria-label="Won: Unique and Artistic Production"'); expect(html).toContain('aria-label="Nominated: Best Picture"');
-        expect(html).toContain('Best Casting'); expect(html).toContain('&lt;img src=x&gt;'); expect(html).not.toContain('<img src=x>');
+        expect(html).not.toContain('Best Casting'); expect(html).not.toContain('<img src=x>');
+        expect(awardSlots([nomination('Best Casting','Film',['<img src=x>'])], viewed)[0].rows[0].values).toEqual(['<img src=x>']);
     });
     test('classifies Emmy series categories via a narrow allowlist when nominee fields are absent', () => {
         for(const category of ['Outstanding Drama Series','Outstanding Comedy Series','Outstanding Limited or Anthology Series','Primetime Emmy Award for Outstanding Drama Series (2023)'])expect(awardIsTitleLevel({category},viewed,'emmys')).toBe(true);
@@ -181,8 +189,9 @@ describe('Film/show classification and slots', () => {
         expect(awardIsTitleLevel(nomination('Some future series category','Show',['Show']),viewed,'emmys')).toBe(true);
     });
     test('the same shared renderer splits Emmys without inventing win/category associations', () => {
-        const html=render({Type:'series',Emmys:{wins:2,nominations:3,source:'Wikidata',recorded:true,categories:['Outstanding Drama Series (2023)','Outstanding Directing (2024)']}});
-        expect(html).toContain('The show'); expect(html).toContain('Cast and crew'); expect(html).toContain('2 wins · 5 nominations');
-        expect(html).toContain('award-glyph-show'); expect(html).not.toContain('aria-label="Won: Outstanding Drama Series');
+        const [card]=awardPresentations({Title:'Show',Type:'series',Emmys:{wins:2,nominations:3,source:'Wikidata',recorded:true,categories:['Outstanding Drama Series (2023)','Outstanding Directing (2024)']}});
+        expect(card.summary).toBe('2 wins · 5 nominations');
+        expect(card.sections[0].slots.map(s => s.label)).toEqual(['The show', 'Cast and crew']);
+        expect(render({Type:'series',Emmys:{wins:2,nominations:3,source:'Wikidata',recorded:true,categories:['Outstanding Drama Series (2023)','Outstanding Directing (2024)']}})).not.toContain('data-award-body="emmys"');
     });
 });

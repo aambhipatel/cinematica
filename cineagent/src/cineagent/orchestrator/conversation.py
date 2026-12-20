@@ -120,7 +120,14 @@ def recommend(agent, message, session, decision):
         step(f"Recommendation agent / personalize {len(rows)} candidates")
         rows = personalize(message, session, rows, limit, decision.varied)
     session.filters = filters
-    result = agent.present(session, rows)
+    wants = filters.min_rating is not None or bool(
+        re.search(
+            r"\b(rat(?:ing|ed|ings)|scores?|imdb|rotten tomatoes|metacritic|out of 10|/10)\b",
+            message,
+            re.IGNORECASE,
+        )
+    )
+    result = agent.present(session, rows, include_ratings=wants)
     if decision.favorite and not seed:
         result.text = (
             "I couldn't match that seed locally, so I used your description.\n"

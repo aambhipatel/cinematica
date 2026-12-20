@@ -207,10 +207,10 @@ describe('TV/movie rendering and field removal', () => {
         searchCache.set(searchKey(movie.Title), movie);
         return (await request(app).get('/search').query({ title: movie.Title })).text;
     }
-    test('series replaces box office and movie runtime, shows Emmys and the middle guide tab', async () => {
+    test('series replaces box office and movie runtime, withholds Emmys from initial HTML, and shows middle guide tab (F0)', async () => {
         const html = await render({ ...baseMovie, Runtime: '120 min', BoxOffice: '$1,000', TV: { seasons: [], averageRuntime: { value: 42, source: 'TMDB' }, watchTime: { value: 3260, approximate: true, source: 'TMDB', episodes: 80, seasons: 3 } }, Emmys: parseEmmys('Won 12 Primetime Emmys.') });
         expect(html).toContain('Avg. episode runtime: ~42 min / episode'); expect(html).toContain('Total watch time'); expect(html).toContain('~2 days 6 hrs 20 min');
-        expect(html).not.toContain('>Box Office<'); expect(html).not.toContain('2 hrs'); expect(html).toContain('Won 12 Primetime Emmys');
+        expect(html).not.toContain('>Box Office<'); expect(html).not.toContain('2 hrs'); expect(html).not.toContain('Won 12 Primetime Emmys');
         expect(html.indexOf('id="btn-castTab"')).toBeLessThan(html.indexOf('id="btn-episodesTab"')); expect(html.indexOf('id="btn-episodesTab"')).toBeLessThan(html.indexOf('id="btn-metaTab"'));
     });
     test('series with unavailable metrics omits fields and gray award placeholders', async () => {
@@ -218,14 +218,15 @@ describe('TV/movie rendering and field removal', () => {
         expect(html).not.toContain('data-metric="episode-runtime"'); expect(html).not.toContain('data-metric="watch-time"'); expect(html).not.toContain('data-metric="box-office"');
         expect(html).not.toContain('aria-label="Primetime Emmys"'); expect(html).not.toContain('No Academy Awards'); expect(html).not.toContain('>N/A<');
     });
-    test('movie retains formatted runtime, financial fields, Oscars and no episode tab', async () => {
+    test('movie retains formatted runtime, financial fields, withholds Oscars from initial HTML, and has no episode tab (F0)', async () => {
         const html = await render({ ...baseMovie, Type: 'movie', Runtime: '120 min', BoxOffice: '$100,000', Budget: '$50,000', Oscars: [{ won: true, category: 'Best Picture' }] });
-        expect(html).toContain('2 hrs'); expect(html).toContain('>Box Office<'); expect(html).toContain('$100,000'); expect(html).toContain('1 win · 1 nomination');
+        expect(html).toContain('2 hrs'); expect(html).toContain('>Box Office<'); expect(html).toContain('$100,000'); expect(html).not.toContain('1 win · 1 nomination');
         expect(html).not.toContain('id="btn-episodesTab"'); expect(html).not.toContain('data-metric="episode-runtime"');
     });
-    test('missing critic scores disappear and true audience sources remain labeled', async () => {
+    test('initial HTML withholds all scores until /api/title/:imdbId/signals is requested (F0)', async () => {
         const html = await render({ ...baseMovie, Scores: [{ label: 'TMDB', value: 8, max: 10, source: 'TMDB' }] });
-        expect(html).toContain('via TMDB'); expect(html).not.toContain('>Tomatometer<'); expect(html).not.toContain('>Metacritic<');
+        expect(html).not.toContain('via TMDB'); expect(html).not.toContain('>Tomatometer<'); expect(html).not.toContain('>Metacritic<');
+        expect(html).toContain('id="ratingsContent"');
     });
     test('third-party text is escaped in initial HTML', async () => {
         const html = await render({ ...baseMovie, Title: '<script>alert(1)</script>', Plot: '<img src=x onerror=alert(1)>' });
@@ -240,8 +241,9 @@ describe('TV/movie rendering and field removal', () => {
             throw new Error('Unexpected external provider');
         });
         const res = await request(app).get('/search').query({ title: 'Upstream test show' });
-        expect(res.status).toBe(200); expect(res.text).toContain('Won 3 Primetime Emmys');
+        expect(res.status).toBe(200); expect(res.text).not.toContain('Won 3 Primetime Emmys');
         const cached = searchCache.get(searchKey('Upstream test show'));
+        expect(cached.Emmys.wins).toBe(3);
         expect(cached.TV.averageRuntime.value).toBe(42); expect(cached.Partial).toBe(true);
         expect(searchCache.getRemainingTTL(searchKey('Upstream test show'))).toBeLessThanOrEqual(PARTIAL_TTL);
     });
@@ -349,5 +351,36 @@ describe('Season routes and cache limits', () => {
                 expect(ep.ratingSource.trim().length).toBeGreaterThan(0);
             }
         }
+    });
+    test('F0: default season route strips ratings; ?ratings=1 returns them and enforces TMDB vote_count >= 5', async () => {
+        for (const key of ['127.0.0.1', '::ffff:127.0.0.1', '::1', '::/56']) episodeLimiter.resetKey(key);
+        searchCache.set(contextKey(baseMovie.imdbID), context());
+        searchCache.set(seasonKey(baseMovie.imdbID, 1), {
+            number: 1,
+            episodes: [{ ...episode(1, 42), rating: 8.5, ratingSource: 'TMDB' }],
+            partial: false,
+            omdbChecked: true
+        });
+        const defRes = await request(app).get(`/api/title/${baseMovie.imdbID}/seasons/1`);
+        expect(defRes.status).toBe(200);
+        expect(defRes.body.episodes[0]).not.toHaveProperty('rating');
+        expect(defRes.body.episodes[0]).not.toHaveProperty('ratingSource');
+        const ratedRes = await request(app).get(`/api/title/${baseMovie.imdbID}/seasons/1?ratings=1`);
+        expect(ratedRes.status).toBe(200);
+        expect(ratedRes.body.episodes[0]).toMatchObject({ rating: 8.5, ratingSource: 'TMDB' });
+
+        const { api, client } = service({ OMDB_API_KEY: '', TMDB_API_KEY: 'tmdb', TVMAZE_ENABLED: 'false', WIKIDATA_ENABLED: 'false' });
+        client.get.mockImplementation(async url => {
+            if (url.includes('/tv/7/season/1')) {
+                return { data: { episodes: [
+                    { episode_number: 1, name: 'Low votes', vote_average: 9.9, vote_count: 4 },
+                    { episode_number: 2, name: 'Enough votes', vote_average: 8.2, vote_count: 5 }
+                ] } };
+            }
+            return { data: {} };
+        });
+        const lowRes = await api.getSeason(baseMovie.imdbID, 1, context({ tmdbId: 7 }), { enrich: true });
+        expect(lowRes.episodes[0].rating).toBeNull();
+        expect(lowRes.episodes[1].rating).toBe(8.2);
     });
 });

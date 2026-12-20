@@ -21,6 +21,44 @@
     const notice = get('notice').textContent;
     let checking = false;
     let poll;
+    // F4: Active title context comes strictly from server-rendered data attributes.
+    const rawContextId = panel.dataset.contextImdbId || '';
+    const rawContextType = panel.dataset.contextType === 'series' ? 'series' : (panel.dataset.contextType === 'movie' ? 'movie' : '');
+    const rawContextTitle = panel.dataset.contextTitle || '';
+    let contextDismissed = false;
+    let activeContext = (/^tt\d{7,10}$/.test(rawContextId) && rawContextType)
+        ? { imdb_id: rawContextId, type: rawContextType, title: rawContextTitle }
+        : null;
+    const contextChip = get('context-chip');
+    const contextLabel = get('context-label');
+    const contextDismiss = get('context-dismiss');
+    function renderContextChip() {
+        if (!contextChip || !contextLabel) return;
+        if (activeContext && !contextDismissed) {
+            contextLabel.textContent = 'Asking about ' + (activeContext.title || activeContext.imdb_id);
+            contextChip.hidden = false;
+            const examples = get('examples');
+            if (examples) {
+                examples.replaceChildren(
+                    button('Something like this', () => chat('Something like this')),
+                    button('What themes stand out here (no spoilers)?', () => chat('What themes stand out here (no spoilers)?')),
+                    button('90s thrillers to watch tonight', () => chat('90s thrillers to watch tonight'))
+                );
+            }
+        } else {
+            contextChip.hidden = true;
+        }
+    }
+    if (contextDismiss) {
+        contextDismiss.addEventListener('click', () => {
+            contextDismissed = true;
+            activeContext = null;
+            renderContextChip();
+            fetch('/api/agent/context/clear', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+            }).catch(() => {});
+        });
+    }
     account.hidden = !local;
     const liveLookup = get('live');
     const hasCatalog = local && liveLookup.dataset.enabled === 'true';
@@ -267,6 +305,9 @@
         append({ user: message });
         const payload = local ? { message, model: model.value || 'offline' } : { message };
         if (local) payload.live = liveLookup.checked;
+        if (activeContext && !contextDismissed) {
+            payload.page_context = { imdb_id: activeContext.imdb_id, type: activeContext.type };
+        }
         request('chat', payload, result => {
             if (result.results?.length) state.watchlist = true;
             else if (result.reply === 'No titles match those filters.') state.watchlist = false;
@@ -343,6 +384,7 @@
     });
     state.turns.forEach(renderTurn);
     get('empty').hidden = !!state.turns.length;
+    renderContextChip();
     renderDraft();
     controls();
     if (state.open) open();

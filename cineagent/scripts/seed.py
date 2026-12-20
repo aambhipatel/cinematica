@@ -11,6 +11,7 @@ from pathlib import Path
 import httpx
 from dotenv import load_dotenv
 
+from cineagent import __version__
 from cineagent.db.catalog import tmdb_record
 from cineagent.db.store import connect, initialize, insert_title
 
@@ -169,7 +170,7 @@ def main():
         httpx.Client(
             timeout=75,
             headers={
-                "User-Agent": "CineAgent/0.1 (film catalog portfolio; local research)"
+                "User-Agent": f"CineAgent/{__version__} (film catalog portfolio; local research)"
             },
         ) as client,
     ):

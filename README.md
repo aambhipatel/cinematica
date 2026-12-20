@@ -1,5 +1,7 @@
 # Cinematica
 
+**Version 2.2.0** · [Release notes](#220)
+
 Explore movies and TV shows. Form your own opinion.
 
 Cinematica brings together cast, production details, episode guides, and awards in one place. Ratings stay hidden until you choose to reveal them, so you can learn about a title before seeing what others think.
@@ -9,6 +11,10 @@ Cinematica brings together cast, production details, episode guides, and awards 
 ## What you can do
 
 - **Find the right title.** Search, filter by movie or TV series and year, then choose from the matching results.
+- **Keep a watchlist.** Save up to 200 titles in your browser, mark them watched, and give them a personal rating in half-star steps. Import or export your list as JSON.
+- **Find where to watch.** Choose a region to see streaming, rental, and purchase options from TMDB and JustWatch.
+- **Explore Oscar history.** Open the Oscars archive and filter a ceremony by category, winners, or nominees.
+- **Ask CineAgent about a title.** On a details page, try “Something like this” while the **Asking about** chip is visible. Dismiss the chip to clear the title context.
 - **Explore the facts.** View available cast, crew, runtime, production, budget, and box office information, with source attribution.
 - **Browse a series.** Switch seasons, open episode synopses, and see air dates and runtimes. Episode ratings have their own opt-in toggle.
 - **Reveal reviews on your terms.** Compare separately labeled scores from IMDb, Rotten Tomatoes, Metacritic, TMDB, and TVMaze when available.
@@ -62,7 +68,7 @@ Open [localhost:3000](http://localhost:3000). For automatic restarts while editi
 1. Submit a title, such as Batman or The Office. Choose the intended result rather than accepting the first title match.
 2. Narrow the results with the type and year filters, or move between pages.
 3. Open a title to explore its details. Use **Back to results** or the browser Back button to return to your search.
-4. Expand **Ratings & Reviews** when you want to see scores and awards.
+4. Hover over **Your rating** to preview a score. Click or tap the left or right half of a star to save it. Select the same rating again to clear it. With a keyboard, use the arrow keys to adjust and Delete to clear. Open **Ratings & awards** when you want to see public scores and awards.
 5. For a TV show, open **Episodes & Seasons**. Choose a season, expand an episode for its synopsis, and enable **Show ratings** if you want episode scores.
 
 You can also search by an IMDb ID, such as tt0096895, to open that exact title directly. Search URLs can be bookmarked and shared.
@@ -79,6 +85,12 @@ The sections below describe the implementation, configuration, and API behavior.
 app.js                    Express routes, middleware, logging, health, startup/shutdown
 aggregation.js            Provider fallbacks, TV metadata, episode merging, caching
 search-results.js         Search validation, response mapping, search-page cache policy
+validators.js             Common ID validation and safe JSON embedding
+oscars-browser.js         Ceremony index and award filtering
+agent-proxy.js            CineAgent session proxy and cached title context
+cineagent/                Python agents, FastAPI service, CLI and SQLite catalog
+public/                   Browser controls for ratings, watchlists, providers and chat
+views/oscars.ejs          Oscar ceremony archive
 views/index.ejs           Server-rendered interface, inline CSS, and browser JavaScript
 public/images/            Locally served rating logos and award imagery
 oscar-nominations.json    Bundled historical Oscar records
@@ -175,7 +187,7 @@ Results are deduplicated by IMDb ID. Episodes are filtered out unless requested 
 | Outcome | HTTP status / behavior |
 | --- | --- |
 | Valid results or no matches | 200; no matches returns an empty results array. |
-| q matches tt plus 7–9 digits | 200 with an empty results envelope and a redirect field pointing to exact-ID details; no provider call. |
+| q matches tt plus 7–10 digits | 200 with an empty results envelope and a redirect field pointing to exact-ID details; no provider call. |
 | Invalid input | 400 with a validation code. |
 | Query too broad | 422, REFINE_QUERY. |
 | Rate limit exceeded | 429, RATE_LIMITED. |
@@ -191,6 +203,10 @@ API errors use a consistent envelope:
 
 | Method and path | Purpose |
 | --- | --- |
+| `GET /api/title/:imdbId/signals` | Loads scores and awards on demand when the viewer opens the panel. |
+| `GET /api/title/:imdbId/providers?region=US` | Lists streaming, rental, and purchase options. A region selection is remembered in a cookie. |
+| `GET /resolve/tmdb/:mediaType/:tmdbId` | Resolves a TMDB movie or TV ID to the IMDb detail page when a match exists. |
+| `GET /oscars` and `GET /oscars/:ceremony` | Opens the latest or a specific ceremony. Supports `category` and `status` filters. |
 | `GET /api/title/:imdbId/seasons` | Returns imdbId, seasons, and partial. |
 | `GET /api/title/:imdbId/seasons/:n` | Returns episode metadata and availability flags for one season. |
 | `GET /api/spotlight` | Returns randomized entries from the local recommendation pool. |
@@ -199,7 +215,7 @@ API errors use a consistent envelope:
 | `POST /cache/reset` | Clears the primary search cache and reports entry counts. Requires a bearer token. |
 | `POST /log` | Receives a client telemetry message; returns 204. |
 
-Episode routes accept IMDb IDs with tt plus 1–12 digits and canonical season integers 0–200; 0 represents specials. Responses use 400 for invalid parameters, 404 for missing/non-series titles or absent seasons, 502 for provider failure, and 429 for throttling. A genuinely empty season returns 200 with an empty episodes array. The JSON error envelope above applies to these APIs; rendered page routes can return HTML errors.
+Episode routes accept IMDb IDs with tt plus 7–10 digits and canonical season integers 0–200; 0 represents specials. Responses use 400 for invalid parameters, 404 for missing/non-series titles or absent seasons, 502 for provider failure, and 429 for throttling. A genuinely empty season returns 200 with an empty episodes array. The JSON error envelope above applies to these APIs; rendered page routes can return HTML errors.
 
 ### Caching and resilience
 
@@ -327,13 +343,21 @@ The interactive CLI remains available (`cineagent/README.md`). Watchlist email a
 
 The JS suite mocks external HTTP globally and uses dummy test credentials, so it does not need real API keys or a local `.env` file. It covers search and episode validation, provider mapping/fallbacks, failure isolation, rate limits, telemetry, health checks, Oscar indexing, TV calculations, cache behavior, proxy session/origin/rate-limit/error handling, and JSDOM chat UI security and draft flows.
 
-The latest offline run passed 174 Node tests across eight suites and 115 Python tests, including live catalog fallback, duplicate prevention, and offline retrieval. An earlier clean checkout of [`3b295f7`](https://github.com/aambhipatel/cinematica/commit/3b295f7d88b74e83048cab509a5ac11fafb0a50d) passed 99 Node tests and 97 Python tests. The [Node and Docker workflow](https://github.com/aambhipatel/cinematica/actions/runs/50443363287) and [CineAgent workflow](https://github.com/aambhipatel/cinematica/actions/runs/50443363310) both passed for that commit.
+The 2.2.0 verification run passed 193 Node tests across 12 suites and 117 Python tests. Ruff and Black also passed. The suites use simulated provider responses for sign-in, catalog expansion, and regional availability.
 
 GitHub Actions runs tests and gates a Docker build on their success. Its current matrix lists Node 18, 20, and 22; this is not the local runtime requirement, and lru-cache 11 declares support for Node 20 or Node 22 and newer. Use Node 22 or 24 for local development.
 
 ## Changelog
 
-### Unreleased
+### 2.2.0
+
+#### Watchlists, ratings, and discovery
+
+- Added a browser-local watchlist with saved and watched filters, JSON import and export, and five interactive stars. Half-star steps preserve existing ratings on the ten-point storage scale.
+- Moved public ratings and awards out of the initial title page HTML. The browser requests them when you open the panel.
+- Added regional **Where to watch** listings with a labeled US fallback, plus TMDB-to-IMDb links.
+- Added an Oscars archive with ceremony navigation, category filters, and separate views for wins and nominations.
+- CineAgent can use the current title for follow-up questions. The proxy looks up context in its server cache without issuing another OMDb request.
 
 #### Search and TV
 

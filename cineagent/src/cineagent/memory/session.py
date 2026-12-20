@@ -14,15 +14,17 @@ class Session:
     filters: Filters = field(default_factory=Filters)
     results: list = field(default_factory=list)
     turns: list = field(default_factory=list)
+    active_context: dict | None = None
 
     def reference(self, message):
+        s = message.lower()
         match = re.search(
             r"\b(first|second|third|fourth|fifth|last|\d{1,2}(?:st|nd|rd|th))\b",
-            message.lower(),
+            s,
         )
         words = ["first", "second", "third", "fourth", "fifth"]
-        index = 0
         if match:
+            # Ordinal references ALWAYS resolve against session.results, even with page_context.
             token = match[1]
             if token == "last":
                 index = len(self.results) - 1
@@ -30,7 +32,10 @@ class Session:
                 index = words.index(token)
             else:
                 index = int(token[:-2]) - 1
-        return self.results[index] if 0 <= index < len(self.results) else None
+            return self.results[index] if 0 <= index < len(self.results) else None
+        if self.active_context and re.search(r"\b(this|it|here)\b", s):
+            return self.active_context
+        return self.results[0] if self.results else None
 
     def merge(self, update, message):
         """New searches reset state. Refinements replace only named fields."""
@@ -77,8 +82,25 @@ class Memory:
             return Session(key)
         state = json.loads(row[0])
         return Session(
-            key, Filters(**state["filters"]), state["results"], state["turns"]
+            key,
+            Filters(**state["filters"]),
+            state["results"],
+            state["turns"],
+            state.get("active_context"),
         )
+
+    def clear_context(self, key):
+        row = self.db.execute(
+            "SELECT state FROM sessions WHERE key=? AND expires>?", (key, self.clock())
+        ).fetchone()
+        if not row:
+            return
+        state = json.loads(row[0])
+        state["active_context"] = None
+        self.db.execute(
+            "UPDATE sessions SET state=? WHERE key=?", (json.dumps(state), key)
+        )
+        self.db.commit()
 
     def save(self, session, message, answer):
         session.turns = (session.turns + [[message[:1000], answer[:1500]]])[
@@ -89,6 +111,7 @@ class Memory:
                 "filters": session.filters.active(),
                 "results": session.results,
                 "turns": session.turns,
+                "active_context": session.active_context,
             }
         )
         now = self.clock()

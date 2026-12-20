@@ -236,3 +236,35 @@ def test_llm_deadline_releases_lock_and_no_4xx_retry(client, monkeypatch):
     monkeypatch.setattr(http, "TIMEOUT", 5.0)
     r2 = post(client, "/chat", message="top 2 movies")
     assert r2.status_code == 200
+
+
+def test_f4_context_cache_miss_clear_and_ordinal_precedence(client):
+    # Cache-miss deictic returns honest message without fabricating details
+    miss = post(
+        client,
+        "/chat",
+        message="what is this about?",
+        page_context={"imdb_id": "tt9999999", "type": "movie", "available": False},
+    )
+    assert miss.status_code == 200
+    assert "refresh the title page" in miss.json()["reply"]
+
+    # Results remain reachable via ordinal even when page_context is active
+    listed = post(client, "/chat", message="top 2 movies")
+    assert listed.status_code == 200
+    assert "results" in listed.json() and len(listed.json()["results"]) == 2
+    assert all("rating" not in item for item in listed.json()["results"])
+
+    # Context clear succeeds cleanly
+    cleared = post(client, "/context/clear")
+    assert cleared.status_code == 200 and cleared.json()["cleared"] is True
+
+
+def test_f0_search_omits_ratings_unless_requested(client):
+    default = post(client, "/chat", message="top 2 movies")
+    assert default.status_code == 200
+    assert "/10" not in default.json()["reply"]
+    explicit = post(client, "/chat", message="90s thrillers rated above 7")
+    assert explicit.status_code == 200
+    if explicit.json()["results"]:
+        assert "rating" in explicit.json()["results"][0]

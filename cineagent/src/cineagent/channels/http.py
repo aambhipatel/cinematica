@@ -20,6 +20,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.exceptions import HTTPException
 
+from cineagent import __version__
 from cineagent.channels import accounts
 from cineagent.db.store import connect
 from cineagent.llm import llm
@@ -78,6 +79,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="CineAgent",
+    version=__version__,
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -92,10 +94,23 @@ class SessionRequest(BaseModel):
     session_id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,128}$")
 
 
+class PageContext(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    imdb_id: str = Field(pattern=r"^tt\d{7,10}$")
+    type: Literal["movie", "series"]
+    available: bool = True
+    title: str | None = Field(default=None, max_length=150)
+    year: int | None = Field(default=None, ge=1888, le=2100)
+    genres: list[str] = Field(default_factory=list, max_length=10)
+    director: str | None = Field(default=None, max_length=120)
+    overview: str | None = Field(default=None, max_length=400)
+
+
 class Chat(SessionRequest):
     live: bool | None = None
     model: str | None = Field(None, min_length=1, max_length=128)
     message: str = Field(min_length=1, max_length=1000, pattern=r"\S")
+    page_context: PageContext | None = None
 
 
 class Account(SessionRequest):
@@ -213,7 +228,8 @@ def draft_state(db, owner, did):
 
 
 def chat_reply(db, bot, owner, payload):
-    answer = bot.chat(payload.message, owner)
+    ctx = payload.page_context.model_dump() if payload.page_context else None
+    answer = bot.chat(payload.message, owner, page_context=ctx)
     data = answer.data
     results = data.get("results", [])
     for item in results:
@@ -310,6 +326,9 @@ def dispatch(action, payload, deadline):
                 db.execute("DELETE FROM sessions WHERE key=?", (owner,))
                 db.execute("DELETE FROM drafts WHERE owner=? AND sent=0", (owner,))
                 return {"cleared": True}
+            if action == "clear_context":
+                bot.memory.clear_context(owner)
+                return {"cleared": True}
             try:
                 return mail_action(db, bot, owner, action, payload)
             except PermissionError:
@@ -331,6 +350,13 @@ async def account(payload: Account, request: Request):
 @app.post("/session/clear")
 async def clear(payload: SessionRequest, request: Request):
     return await asyncio.to_thread(dispatch, "clear", payload, request.state.deadline)
+
+
+@app.post("/context/clear")
+async def clear_context(payload: SessionRequest, request: Request):
+    return await asyncio.to_thread(
+        dispatch, "clear_context", payload, request.state.deadline
+    )
 
 
 @app.post("/chat")
