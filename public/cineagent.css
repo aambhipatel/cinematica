@@ -46,17 +46,15 @@ body:has(#ca-panel[open]) { overflow: hidden; }
 #ca-panel #ca-title { margin-right: auto; font-family: "Instrument Serif", Georgia, serif; font-size: 25px; font-weight: 400; letter-spacing: -.015em; }
 #ca-title span, #ca-panel #ca-create { color: var(--ca-gold); }
 #ca-account { padding: 8px 20px 12px; border-bottom: 1px solid var(--ca-border); font-size: 13px; }
-#ca-account .ca-connection, #ca-options { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#ca-account .ca-connection { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 #ca-account #ca-login { color: var(--ca-gold); font-weight: 700; }
 #ca-account p, #ca-account a { color: var(--ca-muted); font-size: 12px; }
 #ca-account a { white-space: nowrap; text-decoration: underline; }
 #ca-persistence { display: flex; gap: 8px; align-items: baseline; margin: 8px 0; cursor: pointer; }
 #ca-persistence small { display: block; margin-top: 2px; color: var(--ca-muted); font-size: 12px; }
 #ca-remember { accent-color: var(--ca-gold); }
-#ca-options { flex-wrap: wrap; }
 #ca-account #ca-retry { color: var(--ca-gold); }
-#ca-catalog { display: flex; gap: 8px; align-items: center; margin-top: 8px; cursor: pointer; }
-#ca-live { accent-color: var(--ca-gold); }
+
 .ca-cache { display: block; color: var(--ca-muted); margin-bottom: 4px; }
 
 #ca-status::before { content: '●'; margin-right: 6px; color: var(--ca-muted); }

@@ -6,7 +6,8 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
 
 let window, get, fetch;
 function mount(saved, local = false, catalog = false) {
-    const html = local ? markup.replace(catalog ? /data-enabled="[^"]*"/g : /data-enabled="[^"]*"/, 'data-enabled="true"') : markup;
+    const html = markup.replace(/data-enabled="[^"]*"/, `data-enabled="${local}"`)
+        .replace(/data-catalog="[^"]*"/, `data-catalog="${catalog}"`);
     window = new JSDOM(html, { url: 'http://localhost/', runScripts: 'outside-only' }).window;
     get = name => window.document.getElementById('ca-' + name);
     get('panel').showModal = function () { this.open = true; };
@@ -118,25 +119,20 @@ test('connected chat uses server defaults without a picker', async () => {
     expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toEqual({ message: 'test', chatgpt: true, live: false });
 });
 
-test('local parsing can import a title and then search without live lookups', async () => {
+test('configured catalog automatically imports titles despite legacy preferences', async () => {
     window.close();
-    mount(null, true, true);
+    mount(JSON.stringify({ turns: [], live: false }), true, true);
     reply({ state: 'offline' });
     get('open').click();
     await settle();
     expect(get('status').textContent).toBe('Local parser');
-    expect(get('catalog').hidden).toBe(false);
-    for (const enabled of [true, false]) {
-        if (!enabled) get('live').click();
-        reply({ reply: 'Found', catalog_added: enabled ? 1 : 0 });
-        get('input').value = 'Find "Moon"';
-        get('compose').dispatchEvent(new window.Event('submit'));
-        await settle();
-        expect(JSON.parse(fetch.mock.calls.at(-1)[1].body).live).toBe(enabled);
-    }
+    expect(get('live')).toBeNull();
+    reply({ reply: 'Found', catalog_added: 1 });
+    get('input').value = 'Find "Moon"';
+    get('compose').dispatchEvent(new window.Event('submit'));
+    await settle();
+    expect(JSON.parse(fetch.mock.calls.at(-1)[1].body).live).toBe(true);
     expect(get('messages').textContent).toContain('1 title saved for offline use');
-    expect(get('status').textContent).toBe('Offline');
-    expect(JSON.parse(window.sessionStorage.getItem('cinematica.agent.v1')).live).toBe(false);
 });
 
 test('upstream outage leaves the panel usable', async () => {

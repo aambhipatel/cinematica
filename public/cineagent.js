@@ -60,18 +60,11 @@
         });
     }
     account.hidden = !local;
-    const liveLookup = get('live');
-    const hasCatalog = local && liveLookup.dataset.enabled === 'true';
-    get('catalog').hidden = !hasCatalog;
-    liveLookup.checked = hasCatalog && state.live !== false;
-    liveLookup.addEventListener('change', () => {
-        state.live = liveLookup.checked;
-        showMode();
-    });
+    const hasCatalog = local && account.dataset.catalog === 'true';
 
     function showMode() {
         account.dataset.live = String(connected);
-        get('status').textContent = connected ? 'ChatGPT connected' : liveLookup.checked ? 'Local parser' : 'Offline';
+        get('status').textContent = connected ? 'ChatGPT connected' : hasCatalog ? 'Local parser' : 'Offline';
         save();
     }
 
@@ -84,7 +77,6 @@
         get('persistence').hidden = get('login').hidden = connected || pending || restoring || unavailable;
         get('logout').hidden = !connected && !pending && !unavailable && !restoring;
         get('logout').textContent = pending ? 'Cancel' : 'Sign out';
-        get('options').hidden = !connected;
         get('notice').hidden = connected;
         get('notice').textContent = notice;
         if (connected) {
@@ -94,7 +86,7 @@
             }
             try {
                 if (!localStorage.getItem('cineagent.welcomed')) {
-                    window.alert('You’re using your ChatGPT plan. Eligible requests use your plan or credits. Manage usage in ChatGPT settings.');
+                    window.alert('You’re using your ChatGPT plan. Eligible requests use your plan or credits.');
                     localStorage.setItem('cineagent.welcomed', '1');
                 }
             } catch { /* Account controls also work with storage disabled. */ }
@@ -325,7 +317,7 @@
         input.style.height = '';
         append({ user: message });
         const payload = local ? { message, chatgpt: connected } : { message };
-        if (local) payload.live = liveLookup.checked;
+        if (local) payload.live = hasCatalog;
         if (activeContext && !contextDismissed) {
             payload.page_context = { imdb_id: activeContext.imdb_id, type: activeContext.type };
         }
@@ -391,7 +383,7 @@
     get('clear').addEventListener('click', () => {
         if (busy) return;
         request('session/clear', {}, () => {
-            state = { turns: [], draft: null, live: liveLookup.checked };
+            state = { turns: [], draft: null };
             editing = false;
             input.value = '';
             input.style.height = '';

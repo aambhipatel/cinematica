@@ -50,7 +50,7 @@ Many movie sites lead with a score, which shapes your opinion before you've read
 2. **Open the chat panel:** Click the **Ask CineAgent** button in the bottom-right corner of any page (press `Escape` to close).
 3. **Optional — sign in or expand the catalog:**
    - On localhost, click **Continue with ChatGPT** to connect automatically. Stay signed out to use local rules.
-   - Toggle **Look up missing titles on TMDB / OMDb** to automatically save missing titles and sparse filtered matches into the local SQLite catalog for future offline use.
+   - With TMDB or OMDb configured, CineAgent automatically saves missing titles and additional matches to SQLite for offline use.
 4. **Ask a question:** Try one of the starter prompts, ask a follow-up about the current title, or click a returned title card to jump straight to its Cinematica page.
 5. **Clear chat** removes conversation history and unsent drafts. Use **Sign out** to disconnect ChatGPT.
 
@@ -60,6 +60,8 @@ For full architecture, Docker Compose, environment variables, and CLI details, s
 
 ### Unreleased
 
+- Removed the **Manage usage** link and the catalog lookup checkbox from the CineAgent panel. The sign-in notice still explains plan usage.
+- When configured, TMDB and OMDb lookups now run automatically for missing titles or too few matches, even if lookup was previously unchecked. CineAgent saves imported titles and overview embeddings for offline use.
 - Web and CLI sign-ins now choose the model automatically, including after a saved login is restored. CineAgent prefers GPT-5.4 nano for routing, extraction and ranking, then other lightweight models available to the account. It requests the lowest advertised reasoning effort and leaves effort unset when the catalog lists no recognized levels.
 
 ### 2.3.0
@@ -382,11 +384,11 @@ If restoration fails while offline, use local rules and choose **Reconnect** whe
 
 ### Try live catalog expansion
 
-With a real catalog, the [local embedding dependencies](cineagent/README.md#choose-a-catalog), and a catalog API key, the panel offers **Look up missing titles on TMDB / OMDb**. This works independently of ChatGPT.
+With a real catalog, the [local embedding dependencies](cineagent/README.md#choose-a-catalog), and a catalog API key, the panel automatically looks up missing titles on TMDB or OMDb. This works independently of ChatGPT.
 
-1. Leave lookup enabled and ask `Find movie "The Station Agent" (2003)`. On a miss, the panel reports how many titles were saved.
-2. Uncheck lookup and use local rules. Ask `Summarize The Station Agent` or `Recommend movies like The Station Agent`. The saved records survive a restart and **Clear chat**.
-3. Re-enable lookup and try `Find 2 French drama movies from 2008`. With too few matches, CineAgent can find more titles on TMDB, then reapply the original SQLite filters.
+1. Ask `Find movie "The Station Agent" (2003)`. On a miss, the panel reports how many titles were saved.
+2. Ask `Summarize The Station Agent` or `Recommend movies like The Station Agent`. The saved records survive a restart and **Clear chat**.
+3. Try `Find 2 French drama movies from 2008`. With too few matches, CineAgent can find more titles on TMDB, then reapply the original SQLite filters.
 
 Only the real catalog expands; synthetic samples and the Compose catalog stay local. Catalog providers receive search terms (titles, people, filter values), and free-form queries are ranked locally. The catalog grows on demand and stays incomplete, so analytics cover stored titles only.
 
