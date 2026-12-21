@@ -48,13 +48,27 @@ def authenticate(owner, login):
                     and plan.model != "offline"
                 ):
                     plan.select("offline")
+                    signin.auth_event("Previous model unavailable. Using local rules.")
+                elif restoring:
+                    signin.auth_event("Session restored successfully")
+                    if plan.model in dict(models) or plan.model == "offline":
+                        signin.auth_event("Previous model selection restored")
+                elif login.remember and not plan.owner:
+                    signin.auth_event(
+                        "Secure storage unavailable. Temporary login only."
+                    )
                 login.plan, login.models, login.state = plan, models, "connected"
                 plan = None
     except signin.InvalidGrant:
         with guard:
             login.state = "expired"
-    except Exception:  # Provider exceptions may contain secrets.
+    except Exception:  # noqa: BLE001 - Provider exceptions may contain secrets.
         with guard:
+            signin.auth_event(
+                "Restore unavailable. Local rules ready."
+                if restoring
+                else "Login failed"
+            )
             login.state = "unavailable" if restoring else "failed"
     finally:
         if plan and not restoring:
@@ -72,6 +86,7 @@ def disconnect(owner):
             plan = signin.Plan.restored(owner, record)
     if plan:
         plan.logout()
+        signin.auth_event("Signed out locally")
     with guard:
         sessions.pop(owner, None)
 
@@ -93,6 +108,7 @@ def status(owner, action, remember=False, model=None):
             record = credentials.load(owner)
             if not record:
                 return {"state": "offline"}
+            signin.auth_event("Saved credentials detected")
             login = sessions[owner] = Login(
                 state="new", plan=signin.Plan.restored(owner, record), remember=True
             )

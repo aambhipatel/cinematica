@@ -55,6 +55,7 @@ def check_timeout_ordering():
 async def lifespan(app: FastAPI):
     check_timeout_ordering()
     if os.getenv("CINE_TRACE") == "1":
+        log.info("[CineAgent] Starting service...")
         mode = "offline mock" if llm.uses_mock() else "API provider"
         if accounts.enabled():
             mode = "offline until ChatGPT sign-in"
@@ -70,6 +71,8 @@ async def lifespan(app: FastAPI):
             accounts.expire()
 
     task = asyncio.create_task(cleanup())
+    if os.getenv("CINE_TRACE") == "1":
+        log.info("[CineAgent] Ready")
     try:
         yield
     finally:

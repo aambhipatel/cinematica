@@ -53,7 +53,12 @@ def save(owner, client, subject, refresh, model):
         return False
     try:
         path = _path(owner)
-        record = dict(client=client, subject=subject, refresh=refresh, model=model)
+        record = {
+            "client": client,
+            "subject": subject,
+            "refresh": refresh,
+            "model": model,
+        }
         encrypted = _dpapi(json.dumps(record).encode(), owner)
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(uuid.uuid4().hex + ".dpapi")

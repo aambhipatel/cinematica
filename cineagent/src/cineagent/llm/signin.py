@@ -10,11 +10,11 @@ import uuid
 import webbrowser
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from threading import RLock
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import httpx
 import jwt
-from threading import RLock
 
 from . import credentials
 
@@ -33,6 +33,11 @@ class PlanError(Exception):
 
 class InvalidGrant(PlanError):
     """Refresh authorization is no longer valid."""
+
+
+def auth_event(message):
+    if os.getenv("CINE_TRACE") == "1":
+        print(f"[Auth] {message}", flush=True)
 
 
 def authorization(host, client, redirect, state, nonce, verifier, consent=False):
@@ -235,6 +240,7 @@ class Plan:
                 if not self.refresh:
                     raise InvalidGrant("Session expired. Please sign in again.")
                 try:
+                    auth_event("Refreshing ChatGPT session...")
                     tokens = exchange(
                         self.client,
                         grant_type="refresh_token",
@@ -246,6 +252,7 @@ class Plan:
                             self.persist(self.owner)
                     self.update(tokens)
                 except InvalidGrant:
+                    auth_event("Authorization expired. Sign in again.")
                     self.access = self.refresh = None
                     if self.owner:
                         credentials.delete(self.owner)
