@@ -190,6 +190,7 @@ class Plan:
         self.client = client
         self.account = hashlib.sha256((client + ":" + subject).encode()).hexdigest()
         self.model = None
+        self.effort = None
         self.subject = subject
         self.owner = None
         self.lock = RLock()

@@ -17,10 +17,9 @@
 
     const account = get('account');
     const local = account.dataset.enabled === 'true';
-    const model = get('model');
     const notice = get('notice').textContent;
     let checking = false;
-    let remembered = false;
+    let connected = false;
     let poll;
     // F4: Active title context comes strictly from server-rendered data attributes.
     const rawContextId = panel.dataset.contextImdbId || '';
@@ -71,16 +70,13 @@
     });
 
     function showMode() {
-        const live = model.value && model.value !== 'offline';
-        account.dataset.live = String(!!live);
-        get('status').textContent = live ? 'ChatGPT connected' : model.value === 'offline' ? 'Connected · Local rules' : liveLookup.checked ? 'Local parser' : 'Offline';
-        state.model = model.value || 'offline';
+        account.dataset.live = String(connected);
+        get('status').textContent = connected ? 'ChatGPT connected' : liveLookup.checked ? 'Local parser' : 'Offline';
         save();
     }
 
     function renderAccount(info) {
-        const connected = info.state === 'connected';
-        remembered = info.remembered === true;
+        connected = info.state === 'connected';
         const pending = info.state === 'pending';
         const restoring = info.state === 'restoring' || info.state === 'closing';
         const unavailable = info.state === 'unavailable';
@@ -91,12 +87,7 @@
         get('options').hidden = !connected;
         get('notice').hidden = connected;
         get('notice').textContent = notice;
-        model.replaceChildren();
         if (connected) {
-            for (const [id, label] of info.models) model.add(new Option(label, id));
-            model.add(new Option('Local rules', 'offline'));
-            const selected = info.model || state.model;
-            if ([...model.options].some(o => o.value === selected)) model.value = selected;
             if (info.remembered === false) {
                 get('notice').hidden = false;
                 get('notice').textContent = 'Secure storage unavailable. Signed in for this session only.';
@@ -133,11 +124,9 @@
         if (!local || checking) return;
         clearTimeout(poll);
         checking = true;
-        if (action === 'login') delete state.model;
-        if (action === 'status' && !model.value) get('status').textContent = 'Checking connection…';
+        if (action === 'status' && !connected) get('status').textContent = 'Checking connection…';
         const payload = { action };
         if (action === 'login') payload.remember = get('remember').checked;
-        if (action === 'select') payload.model = model.value;
         controls();
         try {
             const response = await fetch('/api/agent/account', {
@@ -148,7 +137,7 @@
             renderAccount(await response.json());
             if (action === 'logout') get('remember').checked = false;
         } catch {
-            if (!model.value) showMode();
+            if (!connected) showMode();
             get('notice').hidden = false;
             get('notice').textContent = 'Could not check your connection. Reopen chat to retry.';
         } finally {
@@ -156,10 +145,6 @@
             controls();
         }
     }
-    model.addEventListener('change', () => {
-        showMode();
-        if (remembered) syncAccount('select');
-    });
     get('retry').addEventListener('click', () => syncAccount('retry'));
     window.addEventListener('online', () => {
         if (!get('retry').hidden) syncAccount('retry');
@@ -339,7 +324,7 @@
         input.value = '';
         input.style.height = '';
         append({ user: message });
-        const payload = local ? { message, model: model.value || 'offline' } : { message };
+        const payload = local ? { message, chatgpt: connected } : { message };
         if (local) payload.live = liveLookup.checked;
         if (activeContext && !contextDismissed) {
             payload.page_context = { imdb_id: activeContext.imdb_id, type: activeContext.type };
@@ -406,7 +391,7 @@
     get('clear').addEventListener('click', () => {
         if (busy) return;
         request('session/clear', {}, () => {
-            state = { turns: [], draft: null, live: liveLookup.checked, model: model.value };
+            state = { turns: [], draft: null, live: liveLookup.checked };
             editing = false;
             input.value = '';
             input.style.height = '';

@@ -144,20 +144,23 @@ def test_local_plan_is_bound_to_owner_and_model(client, monkeypatch):
         if status["state"] == "connected":
             break
         time.sleep(0.01)
-    assert status == {"state": "connected", "models": [["allowed", "Demo"]]}
+    assert status == {"state": "connected"}
     assert post(client, "/account", "bob", action="status").json()["state"] == "offline"
     monkeypatch.setattr(http, "chat_reply", lambda *args: {"live": llm.using_plan()})
 
-    def chat(model, owner="alice"):
-        return post(client, "/chat", owner, message="test", model=model)
+    def chat(chatgpt, owner="alice"):
+        return post(client, "/chat", owner, message="test", chatgpt=chatgpt)
 
-    assert chat("allowed", "bob").status_code == 409
-    assert chat("unknown").status_code == 409
-    assert chat("allowed").json()["live"] and plan.model == "allowed"
-    assert not chat("offline").json()["live"]
+    assert chat(True, "bob").status_code == 409
+    assert post(client, "/chat", message="test", model="unknown").status_code in (
+        400,
+        422,
+    )
+    assert chat(True).json()["live"] and plan.model == "allowed"
+    assert not chat(False).json()["live"]
     assert post(client, "/account", action="logout").json()["state"] == "offline"
     plan.logout.assert_called_once()
-    assert chat("allowed").status_code == 409
+    assert chat(True).status_code == 409
 
 
 def test_timeout(client, monkeypatch):
@@ -323,7 +326,7 @@ def test_remembered_browser_lifecycle(client, monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(llm, "models", models)
     assert account("login", remember=True)["state"] == "pending"
     assert settle()["remembered"]
-    assert account("select", model="second")["model"] == "second"
+    assert accounts.sessions[owner].plan.model == "first"
     assert post(client, "/session/clear", "new-chat").json()["cleared"]
     assert account()["state"] == "connected"
     assert account(key="b" * 64)["state"] == "offline"
@@ -333,11 +336,12 @@ def test_remembered_browser_lifecycle(client, monkeypatch, tmp_path, capsys):
     assert account()["state"] == "restoring"
     assert settle()["state"] == "unavailable"
     assert credentials.load(owner)["refresh"] == "fake-refresh"
-    assert post(client, "/chat", model="offline", message="hello").status_code == 200
+    assert post(client, "/chat", chatgpt=False, message="hello").status_code == 200
     exchange.side_effect = None
     exchange.return_value = {**tokens, "refresh_token": "fake-rotated"}
     account("retry")
-    assert settle()["model"] == "second"
+    assert settle()["remembered"]
+    assert accounts.sessions[owner].plan.model == "first"
     assert credentials.load(owner)["refresh"] == "fake-rotated"
     accounts.sessions.clear()
     request = httpx.Request("POST", signin.ACCOUNTS + "oauth/revoke")
@@ -357,5 +361,5 @@ def test_remembered_browser_lifecycle(client, monkeypatch, tmp_path, capsys):
     assert settle()["state"] == "expired"
     assert credentials.load(owner) is None
     trace = capsys.readouterr().out
-    assert "Previous model selection restored" in trace
+    assert "Session restored successfully" in trace
     assert "fake-" not in trace

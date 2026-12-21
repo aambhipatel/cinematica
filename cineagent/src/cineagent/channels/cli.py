@@ -48,10 +48,10 @@ def demonstration(bot, key, real=False):
     turn("/send " + did)
 
 
-def choose_model(plan):
+def connect_plan(plan):
     while True:
         try:
-            options = llm.models(plan)
+            llm.configure_plan(plan)
             break
         except PlanError as exc:
             print(exc)
@@ -68,16 +68,8 @@ def choose_model(plan):
             == "q"
         ):
             return False
-    for i, (_, label) in enumerate(options, 1):
-        print(f"{i}. {label}")
-    while True:
-        value = input("Choose a model number (Enter for first): ").strip() or "1"
-        if value.isdecimal() and 1 <= int(value) <= len(options):
-            plan.model, label = options[int(value) - 1]
-            print(
-                f"Connected to {label} via your ChatGPT plan. /model changes models, /logout disconnects."
-            )
-            return True
+    print("Connected to ChatGPT. /logout disconnects.")
+    return True
 
 
 def live_chat(bot, args):
@@ -111,7 +103,7 @@ def live_chat(bot, args):
             return
     try:
         with llm.plan_session(plan):
-            if not choose_model(plan):
+            if not connect_plan(plan):
                 return
             print(
                 "Try: I liked Interstellar but found Tenet confusing. What should I watch?"
@@ -144,10 +136,6 @@ def loop(bot, key):
             print("Route view on" if trace else "Route view off")
         elif message:
             try:
-                if message == "/model" and llm.using_plan():
-                    if not choose_model(llm.active_plan.get()):
-                        return
-                    continue
                 with timeline(trace):
                     answer = bot.chat(message, key).text
                 print("".join(c for c in answer if c.isprintable() or c in "\n\t"))
@@ -155,7 +143,7 @@ def loop(bot, key):
                 print(exc)
             except (httpx.HTTPError, ValueError, KeyError):
                 print(
-                    "Could not validate the response. Please retry or choose another model."
+                    "Could not validate the response. Please retry."
                 )
             except sqlite3.OperationalError:
                 print("Database unavailable or query timed out. Try a narrower search.")

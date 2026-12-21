@@ -115,15 +115,14 @@ class BrowserRequest(SessionRequest):
 
 class Chat(BrowserRequest):
     live: bool | None = None
-    model: str | None = Field(None, min_length=1, max_length=128)
+    chatgpt: bool | None = None
     message: str = Field(min_length=1, max_length=1000, pattern=r"\S")
     page_context: PageContext | None = None
 
 
 class Account(BrowserRequest):
-    action: Literal["login", "status", "logout", "select", "retry"]
+    action: Literal["login", "status", "logout", "retry"]
     remember: bool = False
-    model: str | None = Field(None, min_length=1, max_length=128)
 
 
 class Draft(SessionRequest):
@@ -309,7 +308,6 @@ def dispatch(action, payload, deadline):
                 account_owner,
                 payload.action,
                 payload.remember and bool(browser_id),
-                payload.model,
             )
         with connect(catalog_path()) as db:
             bot = Orchestrator(db)
@@ -319,12 +317,12 @@ def dispatch(action, payload, deadline):
                 use_catalog = (
                     payload.live
                     if payload.live is not None
-                    else payload.model != "offline"
+                    else payload.chatgpt is not False
                 )
                 try:
                     with (
                         live.live_catalog(use_catalog) as turn,
-                        accounts.selected(account_owner, payload.model),
+                        accounts.selected(account_owner, payload.chatgpt),
                     ):
                         reply = chat_reply(db, bot, owner, payload)
                         if turn.added:

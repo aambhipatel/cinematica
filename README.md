@@ -49,7 +49,7 @@ Many movie sites lead with a score, which shapes your opinion before you've read
    This launches the Node web app and the Python FastAPI CineAgent service on loopback with a shared local token. (To run via Docker Compose instead, use `docker compose up --build`.)
 2. **Open the chat panel:** Click the **Ask CineAgent** button in the bottom-right corner of any page (press `Escape` to close).
 3. **Optional — sign in or expand the catalog:**
-   - On localhost, click **Continue with ChatGPT** to pick a model available to your account, or use **Local rules** / offline mode.
+   - On localhost, click **Continue with ChatGPT** to connect automatically. Stay signed out to use local rules.
    - Toggle **Look up missing titles on TMDB / OMDb** to automatically save missing titles and sparse filtered matches into the local SQLite catalog for future offline use.
 4. **Ask a question:** Try one of the starter prompts, ask a follow-up about the current title, or click a returned title card to jump straight to its Cinematica page.
 5. **Clear chat** removes conversation history and unsent drafts. Use **Sign out** to disconnect ChatGPT.
@@ -57,6 +57,10 @@ Many movie sites lead with a score, which shapes your opinion before you've read
 For full architecture, Docker Compose, environment variables, and CLI details, see [CineAgent assistant](#cineagent-assistant) below.
 
 ## Changelog
+
+### Unreleased
+
+- Web and CLI sign-ins now choose the model automatically, including after a saved login is restored. CineAgent prefers GPT-5.4 nano for routing, extraction and ranking, then other lightweight models available to the account. It requests the lowest advertised reasoning effort and leaves effort unset when the catalog lists no recognized levels.
 
 ### 2.3.0
 
@@ -368,9 +372,9 @@ npm run dev:all
 
 This starts Node and FastAPI on loopback (using `cineagent/.venv` when present) with a shared local token. A remote `AGENT_URL` skips the local Python process. Each message prints a timed route in the terminal; set `CINE_TRACE=0` to turn that off.
 
-On localhost, open **Ask CineAgent**, choose **Continue with ChatGPT**, finish consent in your browser, then pick a model or **Local rules**. ChatGPT receives your prompt, recent turns, and selected catalog context, and a failed plan request never falls back to API billing. Sign-in needs Node, Python, and your browser on the same machine, and it is disabled in Compose. By default, login lasts until the temporary session ends, the service restarts, or the account is idle for 30 minutes.
+On localhost, open **Ask CineAgent**, choose **Continue with ChatGPT**, and finish consent in your browser. When the panel says **ChatGPT connected**, start chatting. Sign out to return to local rules. ChatGPT receives your prompt, recent turns, and selected catalog context, and a failed plan request never falls back to API billing. Sign-in needs Node, Python, and your browser on the same machine, and it is disabled in Compose. By default, login lasts until the temporary session ends, the service restarts, or the account is idle for 30 minutes.
 
-On Windows, check **Keep me signed in** before connecting. Wait for the connected status. Access tokens stay in Python memory. CineAgent encrypts the refresh token and model preference with [Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) under `%LOCALAPPDATA%\CineAgent\`. If storage is unavailable, the session stays temporary. The CLI remains temporary.
+On Windows, check **Keep me signed in** before connecting. Wait for the connected status. Access tokens stay in Python memory. CineAgent encrypts the refresh token and model identifier with [Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) under `%LOCALAPPDATA%\CineAgent\`. If storage is unavailable, the session stays temporary. The CLI remains temporary.
 
 Return with the same Windows user, browser profile and hostname. The private browser cookie lasts up to a year and renews on connection. A different browser or a cleared cookie requires another login. Sign out before clearing cookies so CineAgent can find and remove the saved credential. If remote revocation fails, disconnect CineAgent in ChatGPT settings. Software running as your Windows user can still access your credentials.
 

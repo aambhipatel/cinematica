@@ -14,7 +14,6 @@ class Login:
     cancelled: Event = field(default_factory=Event)
     state: str = "pending"
     plan: signin.Plan | None = None
-    models: list = field(default_factory=list)
     touched: float = field(default_factory=time.monotonic)
     remember: bool = False
 
@@ -36,26 +35,18 @@ def authenticate(owner, login):
         if not restoring:
             with browser:
                 plan = signin.sign_in(interactive=False, cancelled=login.cancelled)
-        models = llm.models(plan)
+        llm.configure_plan(plan)
         with guard:
             if sessions.get(owner) is login:
                 if login.remember and not restoring:
-                    plan.select(models[0][0])
                     plan.persist(owner)
                 if restoring:
                     signin.auth_event("Session restored successfully")
-                    if plan.model in dict(models) or plan.model == "offline":
-                        signin.auth_event("Previous model selection restored")
-                    else:
-                        plan.select("offline")
-                        signin.auth_event(
-                            "Previous model unavailable. Using local rules."
-                        )
                 elif login.remember and not plan.owner:
                     signin.auth_event(
                         "Secure storage unavailable. Temporary login only."
                     )
-                login.plan, login.models, login.state = plan, models, "connected"
+                login.plan, login.state = plan, "connected"
                 plan = None
     except signin.InvalidGrant:
         with guard:
@@ -91,7 +82,7 @@ def disconnect(owner):
         sessions.pop(owner, None)
 
 
-def status(owner, action, remember=False, model=None):
+def status(owner, action, remember=False):
     if not enabled():
         return {"state": "disabled"}
     if action == "logout":
@@ -117,14 +108,9 @@ def status(owner, action, remember=False, model=None):
             Thread(target=authenticate, args=(owner, login), daemon=True).start()
             return {"state": "restoring"}
         login.touched = time.monotonic()
-        result = {"state": login.state, "models": login.models}
-        if login.state == "connected":
-            if action == "select" and (
-                model == "offline" or model in dict(login.models)
-            ):
-                login.plan.select(model)
-            if login.remember:
-                result.update(remembered=bool(login.plan.owner), model=login.plan.model)
+        result = {"state": login.state}
+        if login.state == "connected" and login.remember:
+            result["remembered"] = bool(login.plan.owner)
         return result
 
 
@@ -141,15 +127,15 @@ def expire():
 
 
 @contextmanager
-def selected(owner, model):
+def selected(owner, chatgpt):
     """An expired login must never redirect a paid request to an API key."""
-    if model == "offline" or (enabled() and not model):
+    if chatgpt is False or (enabled() and not chatgpt):
         token = llm.offline.set(True)
         try:
             yield
         finally:
             llm.offline.reset(token)
-    elif model:
+    elif chatgpt:
         with guard:
             login = sessions.get(owner)
             if (
@@ -157,14 +143,9 @@ def selected(owner, model):
                 or not login
                 or login.state != "connected"
                 or not login.plan
-                or model not in dict(login.models)
             ):
-                raise signin.PlanError("Sign in again or select offline mode.")
+                raise signin.PlanError("Please reconnect to ChatGPT.")
             login.touched = time.monotonic()
-            if login.remember:
-                login.plan.select(model)
-            else:
-                login.plan.model = model
         try:
             with llm.plan_session(login.plan):
                 yield

@@ -99,27 +99,23 @@ test('a failed clear preserves the conversation for a retry', async () => {
     expect(get('messages').textContent).toBe('');
 });
 
-test('local chat sends only the selected model and supports explicit offline mode', async () => {
+test('connected chat uses server defaults without a picker', async () => {
     window.close();
     mount(null, true);
     window.alert = jest.fn();
     reply({ state: 'offline' });
     get('open').click();
     await settle();
-    reply({ state: 'connected', models: [['first', 'First'], ['second', 'Second']] });
+    reply({ state: 'connected' });
     get('login').click();
     await settle();
     expect(get('status').textContent).toBe('ChatGPT connected');
-    for (const id of ['second', 'offline']) {
-        get('model').value = id;
-        get('model').dispatchEvent(new window.Event('change'));
-        reply({ reply: 'ok' });
-        get('input').value = 'test';
-        get('compose').dispatchEvent(new window.Event('submit'));
-        await settle();
-        expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toEqual({ message: 'test', model: id, live: false });
-    }
-    expect(get('status').textContent).toBe('Connected · Local rules');
+    expect(get('model')).toBeNull();
+    reply({ reply: 'ok' });
+    get('input').value = 'test';
+    get('compose').dispatchEvent(new window.Event('submit'));
+    await settle();
+    expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toEqual({ message: 'test', chatgpt: true, live: false });
 });
 
 test('local parsing can import a title and then search without live lookups', async () => {
@@ -152,7 +148,7 @@ test('upstream outage leaves the panel usable', async () => {
     expect(get('clear').disabled).toBe(false);
 });
 
-test('opt-in restores a model and clear chat leaves the account connected', async () => {
+test('opt-in restores the login and clear chat leaves the account connected', async () => {
     window.close();
     mount(null, true);
     window.alert = jest.fn();
@@ -165,13 +161,13 @@ test('opt-in restores a model and clear chat leaves the account connected', asyn
     await settle();
     expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toEqual({ action: 'login', remember: true });
     expect(get('status').textContent).toContain('Reconnecting');
-    reply({ state: 'connected', remembered: true, models: [['a','A'],['b','B']], model: 'b' });
+    reply({ state: 'connected', remembered: true });
     get('open').click();
     await settle();
-    expect(get('model').value).toBe('b');
+    expect(get('status').textContent).toBe('ChatGPT connected');
     reply({ cleared: true });
     get('clear').click();
     await settle();
-    expect(get('model').value).toBe('b');
+    expect(get('status').textContent).toBe('ChatGPT connected');
     expect(get('logout').hidden).toBe(false);
 });

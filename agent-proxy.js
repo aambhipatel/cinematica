@@ -13,8 +13,8 @@ const fail = (res, status, code, message) => res.status(status).json({ error: { 
 
 // Keep the upstream path and payload allowlists together. Nothing in a request selects a host.
 const endpoints = {
-    '/chat': ['message', 'model', 'live'],
-    '/account': ['action', 'remember', 'model'],
+    '/chat': ['message', 'chatgpt', 'live'],
+    '/account': ['action', 'remember'],
     '/email/draft': ['body'],
     '/email/edit': ['draft_id', 'body', 'revision'],
     '/email/approve': ['draft_id', 'revision'],

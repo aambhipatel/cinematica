@@ -76,19 +76,41 @@ def models(plan):
         raise plan_error(response.status_code, response.headers.get("x-request-id"))
     catalog = response.json()
     choices = []
-    plan.quick_models = set()
+    plan.efforts = {}
     for model in catalog.get("models", catalog.get("data", [])):
         slug = model.get("slug") or model.get("id")
         if slug and model.get("visibility", "list") == "list":
             levels = model.get("supported_reasoning_levels") or []
-            if any(
-                (v.get("effort") if isinstance(v, dict) else v) == "low" for v in levels
-            ):
-                plan.quick_models.add(slug)
+            supported = {v.get("effort") if isinstance(v, dict) else v for v in levels}
+            for effort in ("none", "minimal", "low", "medium", "high", "xhigh"):
+                if effort in supported:
+                    plan.efforts[slug] = effort
+                    break
             choices.append((slug, model.get("display_name") or slug))
     if not choices:
         raise PlanError("No models are available for the selected plan.")
     return choices
+
+
+def configure_plan(plan):
+    """Prefer lightweight text models for routing, extraction and ranking."""
+    available = dict(models(plan))
+    preferred = (
+        "gpt-5.4-nano",
+        "gpt-5-nano",
+        "gpt-5.4-mini",
+        "gpt-5-mini",
+        "gpt-4o-mini",
+    )
+    selected = next((slug for slug in preferred if slug in available), None)
+    if not selected:
+        # Preserve provider order within each size tier for unfamiliar catalogs.
+        selected = min(
+            available,
+            key=lambda slug: 0 if "nano" in slug else 1 if "mini" in slug else 2,
+        )
+    plan.model = selected
+    plan.effort = getattr(plan, "efforts", {}).get(selected)
 
 
 def read_events(lines, request_id):
@@ -139,8 +161,8 @@ def plan_request(plan, prompt, message, schema):
             }
         },
     }
-    if plan.model in getattr(plan, "quick_models", ()):
-        body["reasoning"] = {"effort": "low"}
+    if plan.effort:
+        body["reasoning"] = {"effort": plan.effort}
     step("ChatGPT / " + schema["title"] + " request")
     headers = plan.headers()
     timeout = remaining_timeout(90)

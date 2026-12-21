@@ -32,11 +32,14 @@ def plan(monkeypatch):
 def test_responses_only(monkeypatch, plan):
     monkeypatch.setenv("LLM_RETRY_BUDGET_S", "5")
 
+    plan.effort = "none"
+
     @contextmanager
     def stream(method, url, headers, json, timeout):
         assert method == "POST" and url == "https://api.openai.com/v1/responses"
         assert headers == {"Authorization": "Bearer fake"}
         assert 0 < timeout.read <= 5 and 0 < timeout.connect <= 5
+        assert json["reasoning"] == {"effort": "none"}
         assert json["stream"] and not json["store"] and json["model"] == plan.model
         assert json["text"]["format"]["strict"] and isinstance(json["input"], list)
         yield httpx.Response(
@@ -180,6 +183,31 @@ def test_models(monkeypatch, plan):
     assert llm.models(plan) == [("visible", "Vision")]
 
 
+@pytest.mark.parametrize(
+    "levels, expected",
+    [(["high", "low"], "low"), (["low", "minimal", "none"], "none"), ([], None)],
+)
+def test_auto_selection(monkeypatch, plan, levels, expected):
+    catalog = [
+        {"slug": "large"},
+        {"slug": "gpt-5.4-mini"},
+        {
+            "slug": "gpt-5.4-nano",
+            "supported_reasoning_levels": [{"effort": e} for e in levels],
+        },
+    ]
+    monkeypatch.setattr(
+        httpx, "get", lambda *a, **k: httpx.Response(200, json={"models": catalog})
+    )
+    llm.configure_plan(plan)
+    assert plan.model == "gpt-5.4-nano"
+    assert plan.effort == expected
+    catalog.pop()
+    llm.configure_plan(plan)
+    assert plan.model == "gpt-5.4-mini"
+    assert plan.effort is None
+
+
 def test_cli_login_through_logout(db, plan, monkeypatch, capsys):
     import sys
 
@@ -191,11 +219,11 @@ def test_cli_login_through_logout(db, plan, monkeypatch, capsys):
         llm, "models", lambda account: [("model-a", "First"), ("model-b", "Second")]
     )
     monkeypatch.setattr(sys, "argv", ["cli", "--chatgpt"])
-    prompts = iter(["", "/model", "2", "Find thrillers", "/logout"])
+    prompts = iter(["Find thrillers", "/logout"])
     monkeypatch.setattr("builtins.input", lambda _: next(prompts))
 
     def reply(current, prompt, message, schema):
-        assert current.model == "model-b"
+        assert current.model == "model-a"
         return json.dumps(
             {
                 "intent": "search",

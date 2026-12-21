@@ -87,7 +87,7 @@ def test_live_import_offline_restart_and_citations(real, api, monkeypatch):
                 "/chat",
                 json={
                     "session_id": "local",
-                    "model": "offline",
+                    "chatgpt": False,
                     "live": live,
                     "message": 'Find movie "Night Harbor" (2007)',
                 },
