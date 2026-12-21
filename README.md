@@ -58,7 +58,7 @@ For full architecture, Docker Compose, environment variables, and CLI details, s
 
 ## Changelog
 
-### Unreleased
+### 2.3.1
 
 - Removed the **Manage usage** link and the catalog lookup checkbox from the CineAgent panel. The sign-in notice still explains plan usage.
 - When configured, TMDB and OMDb lookups now run automatically for missing titles or too few matches, even if lookup was previously unchecked. CineAgent saves imported titles and overview embeddings for offline use.
