@@ -26,7 +26,7 @@ from cineagent.db.store import connect
 from cineagent.llm import llm
 from cineagent.llm.signin import PlanError
 from cineagent.orchestrator.router import Orchestrator
-from cineagent.orchestrator.trace import timeline
+from cineagent.orchestrator.trace import chat_text, timeline
 from cineagent.retrieval import live
 from cineagent.retrieval.index import SemanticUnavailable
 
@@ -326,7 +326,23 @@ def dispatch(action, payload, deadline):
                         live.live_catalog(use_catalog) as turn,
                         accounts.selected(account_owner, payload.chatgpt),
                     ):
+                        # Never persist slash commands, email drafts or approval data.
+                        trace_chat = (
+                            not payload.message.lstrip()
+                            .lower()
+                            .startswith(("/", "email ", "send ", "draft "))
+                        )
+                        if trace_chat:
+                            chat_text("USER", payload.message, llm.active_plan.get())
                         reply = chat_reply(db, bot, owner, payload)
+                        if (
+                            trace_chat
+                            and "pending_draft" not in reply
+                            and reply.get("reply")
+                        ):
+                            chat_text(
+                                "ASSISTANT", reply["reply"], llm.active_plan.get()
+                            )
                         if turn.added:
                             reply["catalog_added"] = turn.added
                         return reply

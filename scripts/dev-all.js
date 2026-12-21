@@ -9,7 +9,7 @@ const venvPython = process.platform === 'win32'
     : path.join(agentDir, '.venv', 'bin', 'python');
 const python = fs.existsSync(venvPython) ? venvPython : (process.platform === 'win32' ? 'python' : 'python3');
 
-const { agentUrl, shared, local, catalog, verbose } = require('./agent-config')(root);
+const { agentUrl, shared, local, catalog, verbose, fileTrace } = require('./agent-config')(root);
 const agentHost = agentUrl.hostname === '[::1]' ? '::1' : agentUrl.hostname;
 const agentPort = agentUrl.port || '80';
 
@@ -79,9 +79,14 @@ web.on('exit', code => {
 if (local) {
     shared.CINE_TRACE = process.env.CINE_TRACE || '1';
     shared.CINE_TRACE_PROMPTS = verbose ? '1' : '0';
+    shared.CINE_TRACE_FILE = fileTrace ? '1' : '0';
     shared.CINE_TRACE_COLOR = process.stdout.isTTY && !('NO_COLOR' in process.env) ? '1' : '0';
     if (verbose && shared.CINE_TRACE === '1') {
         process.stdout.write('[agent] Local prompt tracing enabled. Chat content may appear here. Set CINE_TRACE_PROMPTS=0 to hide it.\n');
+        if (fileTrace) {
+            const dir = process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'CineAgent') : agentDir;
+            process.stdout.write(`[agent] Redacted chat log: ${path.join(dir, 'logs', 'debug.log')} (CINE_TRACE_FILE=0 disables saving)\n`);
+        }
     }
     shared.PYTHONIOENCODING = 'utf-8';
     const agent = start(

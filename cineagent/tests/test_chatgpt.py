@@ -277,7 +277,12 @@ def test_connected_recommendation_skips_personalization_when_busy(
 
 
 @pytest.mark.parametrize("mode", ["verbose", "off", "production", "external"])
-def test_local_exchange_trace(plan, monkeypatch, capsys, mode):
+def test_local_exchange_trace(plan, monkeypatch, capsys, mode, tmp_path):
+    from cineagent.orchestrator import trace as tracing
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setenv("CINE_TRACE_FILE", "1")
+    monkeypatch.setattr(tracing, "_file", None)
     monkeypatch.setenv("CINE_TRACE_PROMPTS", "0" if mode == "off" else "1")
     monkeypatch.setenv("CINE_LOCAL_LOGIN", "0" if mode == "external" else "1")
     monkeypatch.setenv(
@@ -312,6 +317,13 @@ def test_local_exchange_trace(plan, monkeypatch, capsys, mode):
             == answer
         )
     trace = capsys.readouterr().out
+    path = tmp_path / "CineAgent" / "logs" / "debug.log"
+    assert path.exists() == (mode == "verbose")
+    saved = ""
+    if path.exists():
+        tracing._file.close()
+        saved = path.read_text(encoding="utf-8")
+        assert "\x1b" not in saved
     for hidden in (
         "user@domain.org",
         "catalog-secret",
@@ -322,7 +334,7 @@ def test_local_exchange_trace(plan, monkeypatch, capsys, mode):
         "refresh-secret",
         "\x1b[2J",
     ):
-        assert hidden not in trace
+        assert hidden not in trace and hidden not in saved
     for visible in (
         "Rank films",
         "Drama films",
@@ -334,6 +346,7 @@ def test_local_exchange_trace(plan, monkeypatch, capsys, mode):
         "[redacted]",
     ):
         assert (visible in trace) == (mode == "verbose")
+        assert (visible in saved) == (mode == "verbose")
     if mode == "verbose":
         assert "\x1b[36m" in trace and "\x1b[32m" in trace
         assert (

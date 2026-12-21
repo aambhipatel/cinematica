@@ -28,5 +28,6 @@ module.exports = function agentConfig(root, env = process.env) {
     }
     const verbose = local && (env.NODE_ENV || web.NODE_ENV) !== 'production'
         && (env.CINE_TRACE_PROMPTS || web.CINE_TRACE_PROMPTS || '1') === '1';
-    return { agentUrl, shared, local, catalog, verbose };
+    const fileTrace = verbose && (env.CINE_TRACE_FILE || web.CINE_TRACE_FILE || '1') === '1';
+    return { agentUrl, shared, local, catalog, verbose, fileTrace };
 };

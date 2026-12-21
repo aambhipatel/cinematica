@@ -110,3 +110,9 @@ These are development fixtures. The mock grammar was refined against them. The r
 The CLI trusts local session names. The sample corpus has short, repetitive summaries. Knowledge answers quote passages and may refuse unsupported questions. Add blind human relevance labels, broader negative tests and authenticated sessions before considering a shared service.
 
 See the [implementation and evaluation report](docs/REPORT.md) for the phase breakdown, safety model, data provenance, and benchmark methodology. [Assumptions](docs/ASSUMPTIONS.md) records configuration decisions.
+
+## Local debug log
+
+Restart `npm run dev:all` to log web chat turns, routing, timings and ChatGPT exchanges. The launcher prints the path. Windows uses `%LOCALAPPDATA%\CineAgent\logs\debug.log`. Without `LOCALAPPDATA`, the fallback is the Git-ignored `cineagent/logs/debug.log`. Files rotate at approximately 2 MiB with two backups. Each turn has a short request ID.
+
+The log is plaintext. Common secrets, email addresses and phone numbers are masked, but other private details can remain. Treat it as chat history. Set `CINE_TRACE_FILE=0` in the root `.env` or shell and restart to keep terminal tracing only. Production and remote agent launches do not enable file logging. Clearing chat does not delete logs. To erase saved traces, stop the server and delete `debug.log`, `debug.log.1` and `debug.log.2` in that folder.
