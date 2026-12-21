@@ -1,4 +1,4 @@
-"""Local desktop logins. Only the proxy-issued session can use its plan."""
+"""Local desktop logins keyed separately from conversation history."""
 
 import os
 import time
@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from threading import Event, Lock, Thread
 
-from cineagent.llm import llm, signin
+from cineagent.llm import credentials, llm, signin
 
 
 @dataclass
@@ -16,6 +16,7 @@ class Login:
     plan: signin.Plan | None = None
     models: list = field(default_factory=list)
     touched: float = field(default_factory=time.monotonic)
+    remember: bool = False
 
 
 sessions = {}
@@ -28,55 +29,97 @@ def enabled():
 
 
 def authenticate(owner, login):
-    """The browser callback may take minutes. Never hold an HTTP request open."""
-    plan = None
+    """Publish only complete logins. A failed restore must never revoke a valid grant."""
+    restoring = login.state == "restoring"
+    plan = login.plan
     try:
-        with browser:
-            plan = signin.sign_in(interactive=False, cancelled=login.cancelled)
+        if not restoring:
+            with browser:
+                plan = signin.sign_in(interactive=False, cancelled=login.cancelled)
         models = llm.models(plan)
         with guard:
             if sessions.get(owner) is login:
+                if login.remember and not restoring:
+                    plan.select(models[0][0])
+                    plan.persist(owner)
+                if (
+                    restoring
+                    and plan.model not in dict(models)
+                    and plan.model != "offline"
+                ):
+                    plan.select("offline")
                 login.plan, login.models, login.state = plan, models, "connected"
                 plan = None
-    except Exception:  # noqa: BLE001 - keep provider details off the worker stderr
-        # OAuth exceptions can include credentials or callback parameters.
+    except signin.InvalidGrant:
         with guard:
-            login.state = "failed"
+            login.state = "expired"
+    except Exception:  # Provider exceptions may contain secrets.
+        with guard:
+            login.state = "unavailable" if restoring else "failed"
     finally:
-        if plan:
+        if plan and not restoring:
             plan.logout()
 
 
 def disconnect(owner):
     with guard:
-        login = sessions.pop(owner, None)
-    if login:
-        login.cancelled.set()
-        if login.plan:
-            login.plan.logout()
+        login = sessions.get(owner)
+        if login:
+            login.cancelled.set()
+            login.state = "closing"
+        plan = login.plan if login else None
+        if not plan and (record := credentials.load(owner)):
+            plan = signin.Plan.restored(owner, record)
+    if plan:
+        plan.logout()
+    with guard:
+        sessions.pop(owner, None)
 
 
-def status(owner, action):
+def status(owner, action, remember=False, model=None):
     if not enabled():
         return {"state": "disabled"}
     if action == "logout":
         disconnect(owner)
+        return {"state": "offline"}
     with guard:
         login = sessions.get(owner)
-        if action == "login" and (not login or login.state == "failed"):
+        if action == "login" and (not login or login.state in ("failed", "expired")):
             if any(item.state == "pending" for item in sessions.values()):
                 return {"state": "busy"}
-            login = sessions[owner] = Login()
+            login = sessions[owner] = Login(remember=remember)
             Thread(target=authenticate, args=(owner, login), daemon=True).start()
         if not login:
-            return {"state": "offline"}
+            record = credentials.load(owner)
+            if not record:
+                return {"state": "offline"}
+            login = sessions[owner] = Login(
+                state="new", plan=signin.Plan.restored(owner, record), remember=True
+            )
+        if login.state == "new" or (login.state == "unavailable" and action == "retry"):
+            login.state = "restoring"
+            Thread(target=authenticate, args=(owner, login), daemon=True).start()
+            return {"state": "restoring"}
         login.touched = time.monotonic()
-        return {"state": login.state, "models": login.models}
+        result = {"state": login.state, "models": login.models}
+        if login.state == "connected":
+            if action == "select" and (
+                model == "offline" or model in dict(login.models)
+            ):
+                login.plan.select(model)
+            if login.remember:
+                result.update(remembered=bool(login.plan.owner), model=login.plan.model)
+        return result
 
 
 def expire():
     with guard:
-        stale = [k for k, v in sessions.items() if time.monotonic() - v.touched > 1800]
+        stale = [
+            k
+            for k, v in sessions.items()
+            if time.monotonic() - v.touched > 1800
+            and v.state not in ("pending", "restoring", "closing")
+        ]
         for key in stale:
             sessions.pop(key)
 
@@ -96,13 +139,21 @@ def selected(owner, model):
             if (
                 not enabled()
                 or not login
+                or login.state != "connected"
                 or not login.plan
                 or model not in dict(login.models)
             ):
                 raise signin.PlanError("Sign in again or select offline mode.")
             login.touched = time.monotonic()
-            login.plan.model = model
-        with llm.plan_session(login.plan):
-            yield
+            if login.remember:
+                login.plan.select(model)
+            else:
+                login.plan.model = model
+        try:
+            with llm.plan_session(login.plan):
+                yield
+        finally:
+            if not login.plan.refresh and not login.plan.access:
+                login.state = "expired"
     else:
         yield

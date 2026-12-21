@@ -106,15 +106,21 @@ class PageContext(BaseModel):
     overview: str | None = Field(default=None, max_length=400)
 
 
-class Chat(SessionRequest):
+class BrowserRequest(SessionRequest):
+    browser_id: str | None = Field(None, pattern=r"^[a-f0-9]{64}$")
+
+
+class Chat(BrowserRequest):
     live: bool | None = None
     model: str | None = Field(None, min_length=1, max_length=128)
     message: str = Field(min_length=1, max_length=1000, pattern=r"\S")
     page_context: PageContext | None = None
 
 
-class Account(SessionRequest):
-    action: Literal["login", "status", "logout"]
+class Account(BrowserRequest):
+    action: Literal["login", "status", "logout", "select", "retry"]
+    remember: bool = False
+    model: str | None = Field(None, min_length=1, max_length=128)
 
 
 class Draft(SessionRequest):
@@ -288,15 +294,20 @@ def mail_action(db, bot, owner, action, payload):
 def dispatch(action, payload, deadline):
     """Create, use and close SQLite on one worker. Keep browser and CLI owners separate."""
     owner = "web:" + payload.session_id
+    browser_id = getattr(payload, "browser_id", None)
+    account_owner = "browser:" + browser_id if browser_id else owner
     lock = locks[hash(owner) % len(locks)]
     if not lock.acquire(timeout=max(0, deadline - time.monotonic())):
         raise TimeoutError
     token = llm.active_deadline.set(deadline)
     try:
         if action == "account":
-            return accounts.status(owner, payload.action)
-        if action == "clear":
-            accounts.disconnect(owner)
+            return accounts.status(
+                account_owner,
+                payload.action,
+                payload.remember and bool(browser_id),
+                payload.model,
+            )
         with connect(catalog_path()) as db:
             bot = Orchestrator(db)
             if time.monotonic() >= deadline:
@@ -310,7 +321,7 @@ def dispatch(action, payload, deadline):
                 try:
                     with (
                         live.live_catalog(use_catalog) as turn,
-                        accounts.selected(owner, payload.model),
+                        accounts.selected(account_owner, payload.model),
                     ):
                         reply = chat_reply(db, bot, owner, payload)
                         if turn.added:

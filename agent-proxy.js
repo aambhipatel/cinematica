@@ -1,7 +1,7 @@
 const express = require('express');
 const axios = require('axios');
 const rateLimit = require('express-rate-limit');
-const { randomUUID, createHash, timingSafeEqual } = require('crypto');
+const { randomBytes, randomUUID, createHash, timingSafeEqual } = require('crypto');
 const { LRUCache } = require('lru-cache');
 const { isImdbId } = require('./validators');
 const { contextKey } = require('./aggregation');
@@ -14,7 +14,7 @@ const fail = (res, status, code, message) => res.status(status).json({ error: { 
 // Keep the upstream path and payload allowlists together. Nothing in a request selects a host.
 const endpoints = {
     '/chat': ['message', 'model', 'live'],
-    '/account': ['action'],
+    '/account': ['action', 'remember', 'model'],
     '/email/draft': ['body'],
     '/email/edit': ['draft_id', 'body', 'revision'],
     '/email/approve': ['draft_id', 'revision'],
@@ -148,6 +148,17 @@ function createAgentProxy({
                 res.cookie(cookie, id, options);
             }
             const payload = { session_id: id };
+            const account = path === '/account';
+            const signingIn = account && req.body?.action === 'login';
+            const authCookie = 'cineagent_auth';
+            const stored = (req.get('cookie') || '').split(/;\s*/)
+                .find(part => part.startsWith(authCookie + '='))?.slice(authCookie.length + 1);
+            // Mint a new secret on login. FastAPI only receives its digest.
+            const secret = signingIn ? randomBytes(32).toString('hex') :
+                (/^[a-f0-9]{64}$/.test(stored) ? stored : null);
+            if (secret && (account || path === '/chat')) {
+                payload.browser_id = createHash('sha256').update(secret).digest('hex');
+            }
             for (const key of fields) {
                 if (Object.hasOwn(req.body || {}, key)) payload[key] = req.body[key];
             }
@@ -167,6 +178,16 @@ function createAgentProxy({
                     if (data?.cleared !== true) return fail(res, 503, 'AGENT_UNAVAILABLE', unavailable);
                     sessions.delete(token);
                     res.clearCookie(cookie, options);
+                }
+                if (account && secret) {
+                    if (payload.action === 'logout' || ['offline', 'failed', 'expired'].includes(data.state)) {
+                        res.clearCookie(authCookie, options);
+                    } else if (signingIn && data.state === 'pending') {
+                        res.cookie(authCookie, secret, options);
+                    } else if (data.state === 'connected') {
+                        const lifetime = data.remembered ? { maxAge: 365 * 86400000 } : {};
+                        res.cookie(authCookie, secret, { ...options, ...lifetime });
+                    }
                 }
                 return res.json(data);
             } catch (err) {
