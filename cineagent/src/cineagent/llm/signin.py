@@ -234,6 +234,14 @@ class Plan:
         self.access = tokens["access_token"]
         self.refresh = tokens.get("refresh_token") or self.refresh
 
+    def invalidate(self):
+        with self.lock:
+            self.expires = 0
+            self.access = self.refresh = None
+            if self.owner:
+                credentials.delete(self.owner)
+                self.owner = None
+
     def headers(self):
         with self.lock:
             if time.time() >= self.expires - 60:
@@ -253,9 +261,7 @@ class Plan:
                     self.update(tokens)
                 except InvalidGrant:
                     auth_event("Authorization expired. Sign in again.")
-                    self.access = self.refresh = None
-                    if self.owner:
-                        credentials.delete(self.owner)
+                    self.invalidate()
                     raise
                 except (httpx.HTTPError, ValueError, KeyError, OSError):
                     raise PlanError(

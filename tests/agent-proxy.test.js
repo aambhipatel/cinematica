@@ -185,3 +185,32 @@ test('F4: proxy enriches page_context strictly from cache and ignores client tit
         .expect(200);
     expect(proxyClient.post.mock.calls[2][0]).toBe('/context/clear');
 });
+
+test('only an opted-in confirmed login survives proxy restart and conversation clearing', async () => {
+    client.post.mockResolvedValueOnce({ data: { state: 'pending' } });
+    const login = await post('account').send({ action: 'login', remember: true, browser_id: 'fake' });
+    const auth = res => res.headers['set-cookie']?.find(c => c.startsWith('cineagent_auth='));
+    expect(auth(login)).toMatch(/HttpOnly; SameSite=Strict/);
+    expect(auth(login)).not.toContain('Max-Age');
+    const cookie = auth(login).split(';')[0];
+    const { browser_id: id } = client.post.mock.calls[0][1];
+    expect(id).toMatch(/^[a-f0-9]{64}$/);
+    expect(cookie).not.toContain(id);
+    client.post.mockResolvedValueOnce({ data: { state: 'connected', remembered: true } });
+    const status = await post('account').set('Cookie', cookie).send({ action: 'status' });
+    expect(auth(status)).toContain('Max-Age=31536000');
+    app = express().use('/api/agent', createAgentProxy({ client, logger }));
+    const chat = await post().set('Cookie', cookie).send({ message: 'hello' });
+    expect(client.post.mock.calls.at(-1)[1].browser_id).toBe(id);
+    client.post.mockResolvedValueOnce({ data: { cleared: true } });
+    const clear = await post('session/clear').set('Cookie', [cookie, chat.headers['set-cookie'][0].split(';')[0]]).send({});
+    expect(auth(clear)).toBeUndefined();
+    await post('account').send({ action: 'status', browser_id: id });
+    expect(client.post.mock.calls.at(-1)[1].browser_id).toBeUndefined();
+    client.post.mockResolvedValueOnce({ data: { state: 'connected' } });
+    const temp = await post('account').set('Cookie', cookie).send({ action: 'status' });
+    expect(auth(temp)).not.toContain('Max-Age');
+    const logout = await post('account').set('Cookie', cookie).send({ action: 'logout' });
+    expect(auth(logout)).toMatch(/^cineagent_auth=;/);
+    expect(JSON.stringify(logger.info.mock.calls)).not.toContain(cookie);
+});

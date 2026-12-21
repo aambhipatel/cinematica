@@ -16,7 +16,7 @@ import numpy as np
 
 from cineagent.orchestrator.trace import step
 
-from .signin import RESOURCE, PlanError
+from .signin import RESOURCE, InvalidGrant, PlanError
 
 active_plan = ContextVar("active_plan", default=None)
 offline = ContextVar("offline", default=False)
@@ -69,6 +69,9 @@ def models(plan):
     response = (_pool.get() or httpx).get(
         RESOURCE + "/models", headers=plan.headers(), timeout=20
     )
+    if response.status_code == 401:
+        plan.invalidate()
+        raise InvalidGrant("ChatGPT authorization expired. Please sign in again.")
     if response.status_code != 200:
         raise plan_error(response.status_code, response.headers.get("x-request-id"))
     catalog = response.json()
@@ -149,6 +152,9 @@ def plan_request(plan, prompt, message, schema):
         timeout=httpx.Timeout(timeout, connect=min(timeout, 12)),
     ) as response:
         rid = response.headers.get("x-request-id")
+        if response.status_code == 401:
+            plan.invalidate()
+            raise InvalidGrant("ChatGPT authorization expired. Please sign in again.")
         if response.status_code >= 500:
             response.raise_for_status()
         if response.status_code != 200:

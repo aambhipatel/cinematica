@@ -170,3 +170,18 @@ def test_terminal_stream():
     for kind in ["response.failed", "response.incomplete", "error", "partial"]:
         with pytest.raises(signin.PlanError):
             llm.read_events([delta, "data: " + json.dumps({"type": kind})], "id")
+
+
+def test_concurrent_refresh_preserves_unrotated_token(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from unittest.mock import Mock
+
+    plan = signin.Plan("client", "subject", dict(grant(), expires_in=0))
+    renewed = grant()
+    renewed.pop("refresh_token")
+    exchange = Mock(return_value=renewed)
+    monkeypatch.setattr(signin, "exchange", exchange)
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda _: plan.headers(), range(16)))
+    exchange.assert_called_once()
+    assert plan.refresh == "rotating"

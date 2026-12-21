@@ -2,6 +2,6 @@
 
 from dotenv import load_dotenv
 
-__version__ = "2.2.0"
+__version__ = "2.3.0"
 
 load_dotenv(".env")

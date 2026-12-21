@@ -42,17 +42,15 @@ def authenticate(owner, login):
                 if login.remember and not restoring:
                     plan.select(models[0][0])
                     plan.persist(owner)
-                if (
-                    restoring
-                    and plan.model not in dict(models)
-                    and plan.model != "offline"
-                ):
-                    plan.select("offline")
-                    signin.auth_event("Previous model unavailable. Using local rules.")
-                elif restoring:
+                if restoring:
                     signin.auth_event("Session restored successfully")
                     if plan.model in dict(models) or plan.model == "offline":
                         signin.auth_event("Previous model selection restored")
+                    else:
+                        plan.select("offline")
+                        signin.auth_event(
+                            "Previous model unavailable. Using local rules."
+                        )
                 elif login.remember and not plan.owner:
                     signin.auth_event(
                         "Secure storage unavailable. Temporary login only."
@@ -87,6 +85,8 @@ def disconnect(owner):
     if plan:
         plan.logout()
         signin.auth_event("Signed out locally")
+    elif owner.startswith("browser:") and os.name == "nt" and os.getenv("LOCALAPPDATA"):
+        credentials.delete(owner)
     with guard:
         sessions.pop(owner, None)
 
@@ -168,8 +168,9 @@ def selected(owner, model):
         try:
             with llm.plan_session(login.plan):
                 yield
-        finally:
-            if not login.plan.refresh and not login.plan.access:
+        except signin.InvalidGrant:
+            with guard:
                 login.state = "expired"
+            raise
     else:
         yield

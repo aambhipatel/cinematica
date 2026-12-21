@@ -268,3 +268,94 @@ def test_f0_search_omits_ratings_unless_requested(client):
     assert explicit.status_code == 200
     if explicit.json()["results"]:
         assert "rating" in explicit.json()["results"][0]
+
+
+def test_remembered_browser_lifecycle(client, monkeypatch, tmp_path, capsys):
+    import os
+    from unittest.mock import Mock
+
+    import httpx
+
+    from cineagent.channels import accounts
+    from cineagent.llm import credentials, llm, signin
+
+    if os.name != "nt":
+        pytest.skip("Windows persistence")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setenv("CINE_LOCAL_LOGIN", "1")
+    monkeypatch.setenv("CINE_TRACE", "1")
+    monkeypatch.setenv("AGENT_TOKEN", "internal")
+    monkeypatch.setattr(accounts, "sessions", {})
+    client.headers["X-Agent-Token"] = "internal"
+    browser = "a" * 64
+    owner = "browser:" + browser
+    tokens = {
+        "access_token": "fake-access",
+        "token_type": "bearer",
+        "scope": signin.DIRECT,
+        "expires_in": 3600,
+        "refresh_token": "fake-refresh",
+    }
+
+    def models(plan):
+        plan.headers()
+        return [("first", "First"), ("second", "Second")]
+
+    def account(action="status", key=browser, **kwargs):
+        result = post(
+            client, "/account", "new-chat", action=action, browser_id=key, **kwargs
+        )
+        assert result.status_code == 200
+        assert "fake-" not in result.text
+        return result.json()
+
+    def settle():
+        for _ in range(100):
+            result = account()
+            if result["state"] not in ("pending", "restoring"):
+                return result
+            time.sleep(0.01)
+        pytest.fail("Login worker did not finish")
+
+    monkeypatch.setattr(
+        signin, "sign_in", lambda **kw: signin.Plan("client", "sub", tokens)
+    )
+    monkeypatch.setattr(llm, "models", models)
+    assert account("login", remember=True)["state"] == "pending"
+    assert settle()["remembered"]
+    assert account("select", model="second")["model"] == "second"
+    assert post(client, "/session/clear", "new-chat").json()["cleared"]
+    assert account()["state"] == "connected"
+    assert account(key="b" * 64)["state"] == "offline"
+    accounts.sessions.clear()
+    exchange = Mock(side_effect=httpx.ConnectError("offline"))
+    monkeypatch.setattr(signin, "exchange", exchange)
+    assert account()["state"] == "restoring"
+    assert settle()["state"] == "unavailable"
+    assert credentials.load(owner)["refresh"] == "fake-refresh"
+    assert post(client, "/chat", model="offline", message="hello").status_code == 200
+    exchange.side_effect = None
+    exchange.return_value = {**tokens, "refresh_token": "fake-rotated"}
+    account("retry")
+    assert settle()["model"] == "second"
+    assert credentials.load(owner)["refresh"] == "fake-rotated"
+    accounts.sessions.clear()
+    request = httpx.Request("POST", signin.ACCOUNTS + "oauth/revoke")
+    revoke = Mock(return_value=httpx.Response(200, request=request))
+    monkeypatch.setattr(httpx, "post", revoke)
+    account("logout")
+    assert revoke.call_args.kwargs["data"]["token"] == "fake-rotated"
+    assert credentials.load(owner) is None
+    account("login")
+    assert settle()["state"] == "connected"
+    assert credentials.load(owner) is None
+    account("logout")
+    account("login", remember=True)
+    assert settle()["remembered"]
+    accounts.sessions.clear()
+    exchange.side_effect = signin.InvalidGrant()
+    assert settle()["state"] == "expired"
+    assert credentials.load(owner) is None
+    trace = capsys.readouterr().out
+    assert "Previous model selection restored" in trace
+    assert "fake-" not in trace

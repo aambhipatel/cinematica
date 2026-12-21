@@ -151,3 +151,27 @@ test('upstream outage leaves the panel usable', async () => {
     expect(get('wait').hidden).toBe(true);
     expect(get('clear').disabled).toBe(false);
 });
+
+test('opt-in restores a model and clear chat leaves the account connected', async () => {
+    window.close();
+    mount(null, true);
+    window.alert = jest.fn();
+    reply({ state: 'offline' });
+    await settle();
+    expect(get('remember').checked).toBe(false);
+    get('remember').click();
+    reply({ state: 'restoring' });
+    get('login').click();
+    await settle();
+    expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toEqual({ action: 'login', remember: true });
+    expect(get('status').textContent).toContain('Reconnecting');
+    reply({ state: 'connected', remembered: true, models: [['a','A'],['b','B']], model: 'b' });
+    get('open').click();
+    await settle();
+    expect(get('model').value).toBe('b');
+    reply({ cleared: true });
+    get('clear').click();
+    await settle();
+    expect(get('model').value).toBe('b');
+    expect(get('logout').hidden).toBe(false);
+});

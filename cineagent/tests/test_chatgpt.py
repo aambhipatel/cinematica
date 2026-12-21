@@ -213,3 +213,10 @@ def test_cli_login_through_logout(db, plan, monkeypatch, capsys):
     cli.main()
     assert "Ledger" in capsys.readouterr().out
     assert not plan.access
+
+
+def test_rejected_plan_requires_new_login(monkeypatch, plan):
+    monkeypatch.setattr(httpx, "get", lambda *a, **kw: httpx.Response(401))
+    with pytest.raises(signin.InvalidGrant):
+        llm.models(plan)
+    assert not plan.access and not plan.refresh
