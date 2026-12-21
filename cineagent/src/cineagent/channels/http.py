@@ -28,13 +28,14 @@ from cineagent.llm.signin import PlanError
 from cineagent.orchestrator.router import Orchestrator
 from cineagent.orchestrator.trace import timeline
 from cineagent.retrieval import live
+from cineagent.retrieval.index import SemanticUnavailable
 
 log = logging.getLogger("uvicorn.error.cineagent")
 TIMEOUT = float(
-    os.getenv("FASTAPI_HANDLER_TIMEOUT_S", os.getenv("AGENT_TIMEOUT_SECONDS", "30"))
+    os.getenv("FASTAPI_HANDLER_TIMEOUT_S", os.getenv("AGENT_TIMEOUT_SECONDS", "60"))
 )
 LLM_RETRY_BUDGET = float(os.getenv("LLM_RETRY_BUDGET_S", "20"))
-PROXY_TIMEOUT_S = float(os.getenv("AGENT_PROXY_TIMEOUT_MS", "35000")) / 1000.0
+PROXY_TIMEOUT_S = float(os.getenv("AGENT_PROXY_TIMEOUT_MS", "65000")) / 1000.0
 
 
 def check_timeout_ordering():
@@ -60,8 +61,7 @@ async def lifespan(app: FastAPI):
         if accounts.enabled():
             mode = "offline until ChatGPT sign-in"
         log.info("CineAgent web | %s | live routing trace enabled", mode)
-    if accounts.enabled():
-        llm.warm_up()
+    llm.warm_up()
 
     # Requests drain via Uvicorn's --timeout-graceful-shutdown; SQLite connections
     # open and close per request under WAL mode.
@@ -181,6 +181,7 @@ async def boundary(request: Request, call_next):
         async with asyncio.timeout(TIMEOUT):
             response = await call_next(request)
     except TimeoutError:
+        log.warning("Request %s / handler timeout after %.1fs", request_id[:8], TIMEOUT)
         response = error(504, "TIMEOUT", "Assistant request timed out.")
     except sqlite3.Error:
         response = error(503, "DATABASE_UNAVAILABLE", "Assistant database unavailable.")
@@ -215,7 +216,8 @@ def check_database():
 
 @app.get("/readyz")
 async def ready():
-    return await asyncio.to_thread(check_database)
+    status = await asyncio.to_thread(check_database)
+    return {**status, "encoder_ready": llm.encoder_ready()}
 
 
 def draft_state(db, owner, did):
@@ -328,11 +330,18 @@ def dispatch(action, payload, deadline):
                         if turn.added:
                             reply["catalog_added"] = turn.added
                         return reply
+                except SemanticUnavailable:
+                    return {
+                        "reply": "Semantic search is temporarily unavailable. Try a title or genre search, or retry shortly.",
+                        "results": [],
+                        "citations": [],
+                        "needs_clarification": False,
+                    }
                 except PlanError:
                     return error(
                         409,
                         "PLAN_ERROR",
-                        "Check ChatGPT access, sign in again or choose Offline.",
+                        "Check ChatGPT access, sign in again or sign out for local rules.",
                     )
             if action == "clear":
                 db.execute("DELETE FROM sessions WHERE key=?", (owner,))

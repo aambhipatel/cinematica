@@ -36,6 +36,9 @@ def timeline(enabled=True, *, request_id=""):
     token = _sink.set(emit)
     try:
         yield
+    except TimeoutError:
+        emit("Timeout / request deadline exceeded", end)
+        raise
     except BaseException:
         emit("Stopped", end)
         raise

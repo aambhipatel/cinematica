@@ -17,7 +17,7 @@ from cineagent.db.query_builder import search
 from cineagent.db.store import insert_title
 from cineagent.llm import llm
 from cineagent.orchestrator.trace import step
-from cineagent.retrieval.index import vectors
+from cineagent.retrieval.index import SemanticUnavailable, queue_vectors, vectors
 from cineagent.retrieval.providers import records
 from cineagent.safety.content import suspicious
 
@@ -94,11 +94,20 @@ def cache(db, record, f):
         for k, v in reviews.items()
         if v and not suspicious(k) and not suspicious(v)
     }
-    # Encode before acquiring a SQLite write lock. A title is never published
-    # without a persisted overview vector, even if the encoder fails.
-    vectors(db, [overview])
+    # Mock vectors are cheap and deterministic. MiniLM can require a cold start.
+    local = llm.backend() == "local"
+    if not local:
+        vectors(db, [overview])
+    started = time.monotonic()
     with db:
-        return bool(insert_title(db, fields, people, reviews))
+        saved = bool(insert_title(db, fields, people, reviews))
+    step(f"SQLite / title and credits write {(time.monotonic()-started)*1000:.1f} ms")
+    if saved and local:
+        try:
+            queue_vectors(db, [overview])
+        except SemanticUnavailable:
+            step("Embeddings / queue unavailable, retry on demand")
+    return saved
 
 
 def expand(db, f, missing):
@@ -173,7 +182,7 @@ def expand(db, f, missing):
     if added:
         if turn := _turn.get():
             turn.added += added
-        step(f"Catalog / saved titles and overview embeddings ({added})")
+        step(f"Catalog / saved titles ({added})")
     return bool(added)
 
 

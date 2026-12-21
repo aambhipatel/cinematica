@@ -248,3 +248,28 @@ def test_rejected_plan_requires_new_login(monkeypatch, plan):
     with pytest.raises(signin.InvalidGrant):
         llm.models(plan)
     assert not plan.access and not plan.refresh
+
+
+def test_connected_recommendation_skips_personalization_when_busy(
+    db, plan, monkeypatch
+):
+    import time
+
+    from cineagent.retrieval import index
+
+    def busy(*args):
+        raise index.SemanticUnavailable("queue full")
+
+    monkeypatch.setenv("EMBEDDINGS", "local")
+    monkeypatch.setattr(index, "submit", busy)
+    monkeypatch.setattr(
+        llm, "plan_request", lambda *args: pytest.fail("unexpected personalization")
+    )
+    token = llm.active_deadline.set(time.monotonic() + 60)
+    try:
+        answer = Orchestrator(db).chat("recommend movies like Orbit 1", "a")
+    finally:
+        llm.active_deadline.reset(token)
+    assert "catalog fields" in answer.text
+    assert len(answer.data["results"]) == 5
+    assert all(row["title"] != "Orbit 1" for row in answer.data["results"])

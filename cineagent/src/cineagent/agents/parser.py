@@ -184,7 +184,7 @@ def offline(message):
     ]:
         if re.search(r"\b" + token + r"\b", s):
             f["sort"] = key
-    if m := re.search(r"\b(?:top|first|limit|show me|find) (\d{1,3})\b", s):
+    if m := re.search(r"\b(?:top|first|limit|show me|find|recommend) (\d{1,3})\b", s):
         f["limit"] = int(m[1])
     if re.search(r"\b(about|theme|mood|slow.burn|semantic|feels like)\b", s):
         f["topic"] = re.sub(r"^.*?semantic(?: search)?[: ]+", "", s)[:120]

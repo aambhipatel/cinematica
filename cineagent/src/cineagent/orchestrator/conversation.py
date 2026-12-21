@@ -10,7 +10,7 @@ from cineagent.agents.base import AgentResult
 from cineagent.agents.general import context
 from cineagent.agents.parser import GENRES, offline
 from cineagent.db.filters import Filters
-from cineagent.llm.llm import generate
+from cineagent.llm.llm import LLM_RETRY_BUDGET_S, generate, remaining_timeout
 from cineagent.orchestrator.trace import step
 from cineagent.retrieval.live import named
 from cineagent.safety.content import suspicious
@@ -116,7 +116,11 @@ def recommend(agent, message, session, decision):
     )
     excluded = decision.exclude + ([decision.favorite] if decision.favorite else [])
     rows = agent.rank(pool, seed, filters.topic or decision.question, excluded)
-    if rows:
+    budget = LLM_RETRY_BUDGET_S + 2
+    if rows and (rows[0].get("structured_only") or remaining_timeout(budget) < budget):
+        step("Recommendation agent / return verified matches without personalization")
+        rows = rows[:limit]
+    elif rows:
         step(f"Recommendation agent / personalize {len(rows)} candidates")
         rows = personalize(message, session, rows, limit, decision.varied)
     session.filters = filters

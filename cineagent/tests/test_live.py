@@ -1,5 +1,7 @@
 """No external traffic. Exercise the real SQLite pipeline against controlled HTTP responses."""
 
+from threading import Event
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -252,7 +254,7 @@ def test_multiple_release_years_require_disambiguation(real, api):
     assert len(calls) == 3
 
 
-def test_embedding_failure_does_not_publish_half_a_title(real, api, monkeypatch):
+def test_mock_embedding_failure_does_not_publish_half_a_title(real, api, monkeypatch):
     _, responses = api
     responses.extend([{"results": [{"media_type": "movie", **detail()}]}, detail()])
 
@@ -262,3 +264,37 @@ def test_embedding_failure_does_not_publish_half_a_title(real, api, monkeypatch)
     monkeypatch.setattr(llm, "embed", fail)
     assert not live.named(real, "Night Harbor")
     assert real.execute("SELECT count(*) FROM titles").fetchone()[0] == 0
+
+
+def test_web_import_returns_before_local_encoder_finishes(real, api, monkeypatch):
+    from cineagent.retrieval import index
+
+    started, release = Event(), Event()
+    original = llm.embed
+
+    def slow(texts, provider):
+        started.set()
+        assert release.wait(5)
+        return original(texts, "mock")
+
+    monkeypatch.setenv("EMBEDDINGS", "local")
+    monkeypatch.setattr(llm, "warm_up", lambda: None)
+    monkeypatch.setattr(llm, "embed", slow)
+    api[1].extend([{"results": [detail()]}, detail()])
+    try:
+        with TestClient(app) as web:
+            response = web.post(
+                "/chat",
+                json={
+                    "session_id": "test",
+                    "message": 'Find movie "Night Harbor" (2007)',
+                    "live": True,
+                },
+            )
+            assert response.json()["catalog_added"] == 1
+            assert started.wait(2)
+            assert real.execute("SELECT count(*) FROM titles").fetchone()[0] == 1
+    finally:
+        release.set()
+        index.submit(lambda: None).result(5)
+    assert real.execute("SELECT count(*) FROM vectors").fetchone()[0] == 1

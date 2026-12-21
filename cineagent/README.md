@@ -20,7 +20,7 @@ Each prompt displays a live timeline in the terminal. Elapsed times start at sub
 
 Exact requests like “top 5 thriller movies” and “Summarize Interstellar” can run locally. A simple “recommend movies like Interstellar” can skip remote classification and use one GPT call for personalization. General film answers can arrive in the same request as routing. The client reuses connections within a login and requests the lowest reasoning effort listed for the model. If no levels are listed, the provider default applies.
 
-MiniLM warms up from disk during startup. A first free-text search can still wait for the encoder if issued immediately. Catalog vectors and fixed retrieval phrases are cached by content. A novel user query is encoded in memory. Model-loading progress bars are suppressed.
+MiniLM warms up from disk during startup. The web service checks encoder readiness before waiting for new vectors. Recommendations fall back to structured fields if the encoder is cold or a vector job exceeds 1.5 seconds. Semantic-only requests can retry shortly. Cached vectors remain usable during startup. Catalog vectors and fixed retrieval phrases are cached by content. A novel user query is encoded in memory. Model-loading progress bars are suppressed.
 
 ## Choose a catalog
 
@@ -34,7 +34,7 @@ Install `python -m pip install -e ".[local]"` and set `TMDB_API_KEY` and/or `OMD
 
 - Try `Find TV show "Severance" (2022)`, then `Summarize Severance`. Use quotes and an optional release year for precise lookups. A local title hit skips the provider. Multiple matches need a more specific title or year for a citation.
 - Named searches, summaries and recommendation seeds can fetch missing titles. TMDB discovery can fill short result lists using supported filters such as year, genre and language. A lookup considers one page with at most four TMDB detail requests. Providers are paced, and successful discovery expansions have a one-hour cooldown for the same filters. Outages leave existing results available.
-- CineAgent screens provider text, caches the overview vector by model and content, and saves the title with its available credits, genres and sources in SQLite. It rechecks results against local filters. A title without usable plot text cannot be imported. OMDb-only records may lack normalized language or country. Existing records are not automatically refreshed.
+- CineAgent screens provider text, saves the title with its available credits, genres and sources in SQLite, then queues the overview for local embedding. A single worker caches vectors by model and content. The in-memory queue holds up to 16 jobs including active work. Missing vectors retry on demand after a restart or queue overflow. It rechecks results against local filters. A title without usable plot text cannot be imported. OMDb-only records may lack normalized language or country. Existing records are not automatically refreshed.
 - Set `CINE_LIVE=0` to disable catalog calls. The HTTP chat field `live: false` disables them per turn. An explicit `chatgpt: false` defaults to local catalog access unless `live: true` is also supplied. The synthetic database never makes provider calls.
 
 ## Run the sample

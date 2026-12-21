@@ -363,3 +363,34 @@ def test_remembered_browser_lifecycle(client, monkeypatch, tmp_path, capsys):
     trace = capsys.readouterr().out
     assert "Session restored successfully" in trace
     assert "fake-" not in trace
+
+
+@pytest.mark.parametrize("ready", [False, True])
+def test_cold_or_slow_encoder_returns_verified_recommendations(
+    client, monkeypatch, ready
+):
+    from threading import Event
+
+    from cineagent.llm import llm
+    from cineagent.retrieval import index
+
+    release = Event()
+    original = llm.embed
+
+    def slow(texts, backend):
+        assert release.wait(5)
+        return original(texts, "mock")
+
+    monkeypatch.setenv("EMBEDDINGS", "local")
+    monkeypatch.setattr(llm, "encoder_ready", lambda: ready)
+    monkeypatch.setattr(llm, "embed", slow)
+    monkeypatch.setattr(index, "WAIT_SECONDS", 0.05)
+    try:
+        assert client.get("/readyz").json()["encoder_ready"] is ready
+        result = post(client, "/chat", message="recommend 3 drama movies").json()
+        assert "catalog fields" in result["reply"]
+        assert len(result["results"]) == 3
+        assert all(len(row["comps"]) == 2 for row in result["results"])
+    finally:
+        release.set()
+        index.submit(lambda: None).result(5)

@@ -6,7 +6,7 @@ import re
 from cineagent.db.query_builder import PROJECTION
 from cineagent.db.store import connect, query
 from cineagent.orchestrator.trace import step
-from cineagent.retrieval.index import Index, catalog
+from cineagent.retrieval.index import Index, SemanticUnavailable, catalog
 from cineagent.retrieval.live import expand, named
 from cineagent.safety.content import suspicious
 
@@ -61,14 +61,21 @@ class Recommend(Agent):
         ]
         if not rows:
             return []
-        scores = Index(self.db, rows).scores(
-            seed["overview"] if seed else description, reusable=bool(seed)
-        )
-        step(f"Hybrid ranking / {len(rows)} eligible titles")
-        for r, cosine in zip(rows, scores):
-            r["score"] = self.weight * structured(r, seed) + (1 - self.weight) * float(
-                cosine
+        try:
+            scores = Index(self.db, rows).scores(
+                seed["overview"] if seed else description, reusable=bool(seed)
             )
+        except SemanticUnavailable as exc:
+            step(f"Structured ranking / {exc}, {len(rows)} eligible titles")
+            for row in rows:
+                row["score"] = structured(row, seed)
+                row["structured_only"] = True
+        else:
+            step(f"Hybrid ranking / {len(rows)} eligible titles")
+            for r, cosine in zip(rows, scores):
+                r["score"] = self.weight * structured(r, seed) + (
+                    1 - self.weight
+                ) * float(cosine)
         picks = []
         step("SQLite / verify comparable titles")
         for row in sorted(rows, key=lambda r: (-r["score"], r["id"])):
@@ -143,6 +150,10 @@ class Recommend(Agent):
     def present(self, session, picks, include_ratings=False):
         session.remember(picks)
         lines = []
+        if picks and picks[0].get("structured_only"):
+            lines.append(
+                "Story similarity is temporarily unavailable. I ranked these by catalog fields."
+            )
         for i, row in enumerate(picks, 1):
             names = " and ".join(f"{c['title']} ({c['year']})" for c in row["comps"])
             reason = row.get("reason", "")

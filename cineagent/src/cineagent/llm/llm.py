@@ -26,6 +26,13 @@ LLM_CLIENT_TIMEOUT_S = float(os.getenv("LLM_CLIENT_TIMEOUT_S", "25"))
 LLM_RETRY_BUDGET_S = float(os.getenv("LLM_RETRY_BUDGET_S", "20"))
 _model_lock = Lock()
 _model = None
+_log = logging.getLogger("uvicorn.error.cineagent")
+
+
+def encoder_ready():
+    return backend() == "mock" or _model is not None
+
+
 _pool = ContextVar("chatgpt_http", default=None)
 
 
@@ -210,7 +217,13 @@ def local_model(cached_only=False):
     global _model
     with _model_lock:
         if _model is None:
-            _model = _load_model(cached_only)
+            start = time.monotonic()
+            _log.info("MiniLM / loading model")
+            model = _load_model(cached_only)
+            # Exercise the first inference before publishing the encoder.
+            model.encode(["Film"], show_progress_bar=False)
+            _model = model
+            _log.info("MiniLM / ready in %.0f ms", (time.monotonic() - start) * 1000)
         return _model
 
 
@@ -229,8 +242,11 @@ def warm_up():
     def load():
         try:
             local_model(cached_only=True)
-        except (ImportError, OSError, RuntimeError):
-            # An explicit semantic request can retry and report a load error.
+        except (ImportError, OSError, RuntimeError) as exc:
+            _log.warning(
+                "MiniLM / startup failed (%s), structured recommendations available",
+                type(exc).__name__,
+            )
             return
 
     Thread(target=load, name="MiniLM").start()
@@ -252,7 +268,14 @@ def embed(texts, provider=None):
     """All backends yield unit float32 vectors so dot products are cosines."""
     provider = provider or backend()
     if provider == "local":
-        vectors = local_model().encode(texts, show_progress_bar=False)
+        model = local_model()
+        start = time.monotonic()
+        vectors = model.encode(texts, show_progress_bar=False)
+        _log.info(
+            "MiniLM / encoded %d texts in %.0f ms",
+            len(texts),
+            (time.monotonic() - start) * 1000,
+        )
     elif provider == "mock":
         vectors = np.zeros((len(texts), 512), dtype=np.float32)
         for i, text in enumerate(texts):

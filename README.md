@@ -58,6 +58,10 @@ For full architecture, Docker Compose, environment variables, and CLI details, s
 
 ## Changelog
 
+### Unreleased
+
+- Catalog imports now save titles immediately and queue MiniLM indexing. Recommendations can use catalog fields while the encoder warms up. The default service and proxy timeouts are now 60 and 65 seconds.
+
 ### 2.3.1
 
 - Removed the **Manage usage** link and the catalog lookup checkbox from the CineAgent panel. The sign-in notice still explains plan usage.
@@ -407,11 +411,11 @@ Compose publishes only port 3000. The Python `agent` service sits on an isolated
 | `AGENT_URL` | `http://127.0.0.1:8001` | FastAPI base URL used by `agent-proxy.js`. |
 | `CINE_LIVE` | `1` | Set to `0` to block live catalog lookups. |
 | `TMDB_API_KEY`, `OMDB_API_KEY` | Optional | `dev:all` reads shell values, then `cineagent/.env`, then root `.env`. TMDB powers lookup and discovery; OMDb is a title fallback. |
-| `AGENT_PROXY_TIMEOUT_MS` | `35000` | Node request timeout in ms. `AGENT_TIMEOUT_MS` is the legacy name. |
+| `AGENT_PROXY_TIMEOUT_MS` | `65000` | Node request timeout in ms. `AGENT_TIMEOUT_MS` is the legacy name. |
 | `AGENT_TOKEN` | Optional | Shared service credential; use the same value for separate launches. |
 | `AGENT_RATE_LIMIT` | `30` | Requests per minute per IP on `/api/agent/*`. |
 | `AGENT_ORIGIN` | Request origin | Optional explicit allowed `Origin` for the proxy's CSRF check. |
-| `FASTAPI_HANDLER_TIMEOUT_S` | `30` | Python request timeout. `AGENT_TIMEOUT_SECONDS` is the legacy name. |
+| `FASTAPI_HANDLER_TIMEOUT_S` | `60` | Python request timeout. `AGENT_TIMEOUT_SECONDS` is the legacy name. |
 | `LLM_RETRY_BUDGET_S` | `20` | Shared seconds for model attempts and backoff, capped by the request deadline. |
 
 The interactive CLI is documented in `cineagent/README.md`. Watchlist email actions are mock-only and need explicit Draft, Edit, Approve, and Send steps; editing resets approval.

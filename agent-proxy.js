@@ -77,7 +77,7 @@ function createAgentProxy({
     logger,
     cache = null,
     max = Number(process.env.AGENT_RATE_LIMIT || 30),
-    timeout = Number(process.env.AGENT_PROXY_TIMEOUT_MS || process.env.AGENT_TIMEOUT_MS || 35000),
+    timeout = Number(process.env.AGENT_PROXY_TIMEOUT_MS || process.env.AGENT_TIMEOUT_MS || 65000),
     client = axios.create({
         baseURL: process.env.AGENT_URL || 'http://127.0.0.1:8001',
         // Authenticates the Express -> FastAPI hop only; the browser never sees this token
