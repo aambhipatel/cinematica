@@ -8,6 +8,7 @@ from cineagent.agents.general import General
 from cineagent.llm import llm, signin
 from cineagent.memory.session import Session
 from cineagent.orchestrator.router import Orchestrator
+from cineagent.orchestrator.trace import timeline
 
 
 @pytest.fixture
@@ -273,3 +274,88 @@ def test_connected_recommendation_skips_personalization_when_busy(
     assert "catalog fields" in answer.text
     assert len(answer.data["results"]) == 5
     assert all(row["title"] != "Orbit 1" for row in answer.data["results"])
+
+
+@pytest.mark.parametrize("mode", ["verbose", "off", "production", "external"])
+def test_local_exchange_trace(plan, monkeypatch, capsys, mode):
+    monkeypatch.setenv("CINE_TRACE_PROMPTS", "0" if mode == "off" else "1")
+    monkeypatch.setenv("CINE_LOCAL_LOGIN", "0" if mode == "external" else "1")
+    monkeypatch.setenv(
+        "NODE_ENV", "production" if mode == "production" else "development"
+    )
+    monkeypatch.setenv("CINE_TRACE_COLOR", "1")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setenv("TMDB_API_KEY", "catalog-secret")
+    plan.refresh = "refresh-secret"
+    plan.effort = "none"
+    answer = '{"answer":"Cinema example user@domain.org refresh-secret"}'
+
+    @contextmanager
+    def stream(*args, **kwargs):
+        event = json.dumps({"type": "response.output_text.delta", "delta": answer})
+        yield httpx.Response(
+            200, text="data: " + event + '\n\ndata: {"type":"response.completed"}\n\n'
+        )
+
+    monkeypatch.setattr(httpx, "stream", stream)
+    message = json.dumps(
+        {
+            "question": "Drama films",
+            "recent": [["call +1 (555) 123-4567", "Bearer PRIVATE"]],
+            "candidates": [{"title": "Moon", "overview": "\x1b[2Jcatalog-secret fake"}],
+            "password": "TOPSECRET",
+        }
+    )
+    with timeline(request_id="abcd1234"):
+        assert (
+            llm.plan_request(plan, "Rank films", message, {"title": "Selection"})
+            == answer
+        )
+    trace = capsys.readouterr().out
+    for hidden in (
+        "user@domain.org",
+        "catalog-secret",
+        "TOPSECRET",
+        "PRIVATE",
+        "555",
+        "fake",
+        "refresh-secret",
+        "\x1b[2J",
+    ):
+        assert hidden not in trace
+    for visible in (
+        "Rank films",
+        "Drama films",
+        "Moon",
+        "Cinema example",
+        '"effort": "none"',
+        "test-model",
+        "RESPONSE (",
+        "[redacted]",
+    ):
+        assert (visible in trace) == (mode == "verbose")
+    if mode == "verbose":
+        assert "\x1b[36m" in trace and "\x1b[32m" in trace
+        assert (
+            trace.index("SYSTEM PROMPT")
+            < trace.index("INPUT")
+            < trace.index("RESPONSE")
+        )
+
+
+def test_trace_error_omits_diagnostic(plan, monkeypatch, capsys):
+    monkeypatch.setenv("CINE_TRACE_PROMPTS", "1")
+    monkeypatch.setenv("CINE_LOCAL_LOGIN", "1")
+    monkeypatch.setenv("NODE_ENV", "development")
+    monkeypatch.setenv("NO_COLOR", "1")
+
+    @contextmanager
+    def denied(*args, **kwargs):
+        yield httpx.Response(403, json={"error": {"code": "private-error"}})
+
+    monkeypatch.setattr(httpx, "stream", denied)
+    with pytest.raises(signin.PlanError), timeline(request_id="12345678"):
+        llm.plan_request(plan, "Rank films", "{}", {"title": "Selection"})
+    trace = capsys.readouterr().out
+    assert "ERROR PlanError" in trace
+    assert "private-error" not in trace and "\x1b" not in trace

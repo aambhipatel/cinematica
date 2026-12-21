@@ -14,7 +14,7 @@ from threading import Lock, Thread
 import httpx
 import numpy as np
 
-from cineagent.orchestrator.trace import step
+from cineagent.orchestrator.trace import exchange, step
 
 from .signin import RESOURCE, InvalidGrant, PlanError
 
@@ -170,8 +170,14 @@ def plan_request(plan, prompt, message, schema):
     }
     if plan.effort:
         body["reasoning"] = {"effort": plan.effort}
-    step("ChatGPT / " + schema["title"] + " request")
     headers = plan.headers()
+    with exchange(plan, prompt, message, schema["title"]) as received:
+        text = _stream_response(plan, body, headers)
+        received(text)
+        return text
+
+
+def _stream_response(plan, body, headers):
     timeout = remaining_timeout(90)
     with (_pool.get() or httpx).stream(
         "POST",

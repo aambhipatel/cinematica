@@ -60,6 +60,8 @@ For full architecture, Docker Compose, environment variables, and CLI details, s
 
 ### Unreleased
 
+- Local `npm run dev:all` traces now show ChatGPT instructions, input, output, model, reasoning effort and per-call timing. Set `CINE_TRACE_PROMPTS=0` to keep only the route timeline.
+
 - Catalog imports now save titles immediately and queue MiniLM indexing. Recommendations can use catalog fields while the encoder warms up. The default service and proxy timeouts are now 60 and 65 seconds.
 
 ### 2.3.1
@@ -377,6 +379,10 @@ npm run dev:all
 ```
 
 This starts Node and FastAPI on loopback (using `cineagent/.venv` when present) with a shared local token. A remote `AGENT_URL` skips the local Python process. Each message prints a timed route in the terminal; set `CINE_TRACE=0` to turn that off.
+
+On local development runs, ChatGPT requests appear in cyan, completed responses in green, local steps in yellow and errors in red. Set `NO_COLOR=1` for plain text. Each call shows the system instructions and input (including recent turns and candidate films when supplied), the model and effort, and the completed output before validation. The timer measures that attempt. Local-only turns make no ChatGPT request.
+
+**Privacy**  Treat terminal output as chat history. Headers and error bodies are excluded. Redaction masks common credentials, email addresses and phone numbers but can miss personal details. Before recording or sharing logs, set `CINE_TRACE_PROMPTS=0` in the root `.env` or shell and restart. Prompt logging stays off for production and externally hosted agents.
 
 On localhost, open **Ask CineAgent**, choose **Continue with ChatGPT**, and finish consent in your browser. When the panel says **ChatGPT connected**, start chatting. Sign out to return to local rules. ChatGPT receives your prompt, recent turns, and selected catalog context, and a failed plan request never falls back to API billing. Sign-in needs Node, Python, and your browser on the same machine, and it is disabled in Compose. By default, login lasts until the temporary session ends, the service restarts, or the account is idle for 30 minutes.
 

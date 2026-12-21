@@ -26,5 +26,7 @@ module.exports = function agentConfig(root, env = process.env) {
             if (value && !value.startsWith('your_')) catalog[key] = value;
         }
     }
-    return { agentUrl, shared, local, catalog };
+    const verbose = local && (env.NODE_ENV || web.NODE_ENV) !== 'production'
+        && (env.CINE_TRACE_PROMPTS || web.CINE_TRACE_PROMPTS || '1') === '1';
+    return { agentUrl, shared, local, catalog, verbose };
 };
