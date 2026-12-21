@@ -142,9 +142,7 @@ def loop(bot, key):
             except PlanError as exc:
                 print(exc)
             except (httpx.HTTPError, ValueError, KeyError):
-                print(
-                    "Could not validate the response. Please retry."
-                )
+                print("Could not validate the response. Please retry.")
             except sqlite3.OperationalError:
                 print("Database unavailable or query timed out. Try a narrower search.")
 
