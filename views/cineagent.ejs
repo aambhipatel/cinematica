@@ -24,9 +24,15 @@
         <div class="ca-connection">
             <strong id="ca-status" role="status">Offline</strong>
             <button id="ca-login" type="button">Continue with ChatGPT</button>
+            <button id="ca-retry" type="button" hidden>Reconnect</button>
             <button id="ca-logout" type="button" hidden>Sign out</button>
         </div>
+        <label id="ca-persistence">
+            <input type="checkbox" id="ca-remember">
+            <span>Keep me signed in<small>Save credentials securely on this Windows computer.</small></span>
+        </label>
         <div id="ca-options" hidden>
+            <label for="ca-model">Model</label>
             <select id="ca-model" aria-label="Choose a model"></select>
             <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">Manage usage ↗</a>
         </div>

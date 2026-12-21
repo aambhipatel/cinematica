@@ -20,6 +20,7 @@
     const model = get('model');
     const notice = get('notice').textContent;
     let checking = false;
+    let remembered = false;
     let poll;
     // F4: Active title context comes strictly from server-rendered data attributes.
     const rawContextId = panel.dataset.contextImdbId || '';
@@ -72,16 +73,20 @@
     function showMode() {
         const live = model.value && model.value !== 'offline';
         account.dataset.live = String(!!live);
-        get('status').textContent = live ? 'Using ChatGPT plan' : liveLookup.checked ? 'Local parser' : 'Offline';
+        get('status').textContent = live ? 'ChatGPT connected' : model.value === 'offline' ? 'Connected · Local rules' : liveLookup.checked ? 'Local parser' : 'Offline';
         state.model = model.value || 'offline';
         save();
     }
 
     function renderAccount(info) {
         const connected = info.state === 'connected';
+        remembered = info.remembered === true;
         const pending = info.state === 'pending';
-        get('login').hidden = connected || pending;
-        get('logout').hidden = !connected && !pending;
+        const restoring = info.state === 'restoring' || info.state === 'closing';
+        const unavailable = info.state === 'unavailable';
+        get('retry').hidden = !unavailable;
+        get('persistence').hidden = get('login').hidden = connected || pending || restoring || unavailable;
+        get('logout').hidden = !connected && !pending && !unavailable && !restoring;
         get('logout').textContent = pending ? 'Cancel' : 'Sign out';
         get('options').hidden = !connected;
         get('notice').hidden = connected;
@@ -90,17 +95,32 @@
         if (connected) {
             for (const [id, label] of info.models) model.add(new Option(label, id));
             model.add(new Option('Local rules', 'offline'));
-            if ([...model.options].some(o => o.value === state.model)) model.value = state.model;
+            const selected = info.model || state.model;
+            if ([...model.options].some(o => o.value === selected)) model.value = selected;
+            if (info.remembered === false) {
+                get('notice').hidden = false;
+                get('notice').textContent = 'Secure storage unavailable. Signed in for this session only.';
+            }
             try {
                 if (!localStorage.getItem('cineagent.welcomed')) {
                     window.alert('You’re using your ChatGPT plan. Eligible requests use your plan or credits. Manage usage in ChatGPT settings.');
                     localStorage.setItem('cineagent.welcomed', '1');
                 }
             } catch { /* Account controls also work with storage disabled. */ }
+        } else if (restoring) {
+            account.dataset.live = 'false';
+            get('status').textContent = 'Reconnecting…';
+            get('notice').textContent = 'Local rules are available while you wait.';
+            poll = setTimeout(() => syncAccount('status'), 2200);
+            return;
+        } else if (unavailable) {
+            get('notice').textContent = 'ChatGPT is unavailable. Your sign-in is saved. Reconnect when online.';
+        } else if (info.state === 'expired') {
+            get('notice').textContent = 'Your ChatGPT session expired. Sign in again to reconnect.';
         } else if (pending) {
             get('status').textContent = 'Signing in…';
             get('notice').textContent = 'Finish signing in in your default browser, then return here.';
-            if (panel.open) poll = setTimeout(() => syncAccount('status'), 4000);
+            poll = setTimeout(() => syncAccount('status'), 4000);
             return;
         } else if (info.state === 'failed' || info.state === 'busy') {
             get('notice').textContent = info.state === 'busy' ? 'Another sign-in is in progress.' :
@@ -114,15 +134,21 @@
         clearTimeout(poll);
         checking = true;
         if (action === 'login') delete state.model;
+        if (action === 'status' && !model.value) get('status').textContent = 'Checking connection…';
+        const payload = { action };
+        if (action === 'login') payload.remember = get('remember').checked;
+        if (action === 'select') payload.model = model.value;
         controls();
         try {
             const response = await fetch('/api/agent/account', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action })
+                body: JSON.stringify(payload)
             });
             if (!response.ok) throw new Error();
             renderAccount(await response.json());
+            if (action === 'logout') get('remember').checked = false;
         } catch {
+            if (!model.value) showMode();
             get('notice').hidden = false;
             get('notice').textContent = 'Could not check your connection. Reopen chat to retry.';
         } finally {
@@ -130,7 +156,14 @@
             controls();
         }
     }
-    model.addEventListener('change', showMode);
+    model.addEventListener('change', () => {
+        showMode();
+        if (remembered) syncAccount('select');
+    });
+    get('retry').addEventListener('click', () => syncAccount('retry'));
+    window.addEventListener('online', () => {
+        if (!get('retry').hidden) syncAccount('retry');
+    });
     get('login').addEventListener('click', () => syncAccount('login'));
     get('logout').addEventListener('click', () => syncAccount('logout'));
 
@@ -271,7 +304,10 @@
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
             });
             const result = await response.json();
-            if (!response.ok) get('error').textContent = result.error?.message || unavailable;
+            if (!response.ok) {
+                get('error').textContent = result.error?.message || unavailable;
+                if (result.error?.code === 'PLAN_ERROR') syncAccount('status');
+            }
             else accept(result);
         } catch {
             get('error').textContent = unavailable;
@@ -329,7 +365,6 @@
     }
 
     function close() {
-        clearTimeout(poll);
         panel.close();
         get('open').setAttribute('aria-expanded', 'false');
         get('open').focus();
@@ -371,9 +406,7 @@
     get('clear').addEventListener('click', () => {
         if (busy) return;
         request('session/clear', {}, () => {
-            clearTimeout(poll);
-            if (local) renderAccount({ state: 'offline' });
-            state = { turns: [], draft: null, live: liveLookup.checked };
+            state = { turns: [], draft: null, live: liveLookup.checked, model: model.value };
             editing = false;
             input.value = '';
             input.style.height = '';
@@ -388,4 +421,7 @@
     renderDraft();
     controls();
     if (state.open) open();
+    else if (local) queueMicrotask(() => {
+        if (!panel.open) syncAccount('status');
+    });
 })();

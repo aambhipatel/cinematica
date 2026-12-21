@@ -109,7 +109,7 @@ test('local chat sends only the selected model and supports explicit offline mod
     reply({ state: 'connected', models: [['first', 'First'], ['second', 'Second']] });
     get('login').click();
     await settle();
-    expect(get('status').textContent).toBe('Using ChatGPT plan');
+    expect(get('status').textContent).toBe('ChatGPT connected');
     for (const id of ['second', 'offline']) {
         get('model').value = id;
         get('model').dispatchEvent(new window.Event('change'));
@@ -119,7 +119,7 @@ test('local chat sends only the selected model and supports explicit offline mod
         await settle();
         expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toEqual({ message: 'test', model: id, live: false });
     }
-    expect(get('status').textContent).toBe('Offline');
+    expect(get('status').textContent).toBe('Connected · Local rules');
 });
 
 test('local parsing can import a title and then search without live lookups', async () => {
