@@ -1,4 +1,4 @@
-"""Public OAuth client for the local CLI. Credentials exist only in this process."""
+"""Local OAuth client with optional Windows browser persistence."""
 
 import base64
 import hashlib
@@ -14,6 +14,9 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 import httpx
 import jwt
+from threading import RLock
+
+from . import credentials
 
 ISSUER = "https://auth.openai.com"
 ACCOUNTS = ISSUER + "/api/accounts/"
@@ -26,6 +29,10 @@ CALLBACK = "/auth/callback"
 
 class PlanError(Exception):
     """Safe diagnostics for the interactive client, never include response bodies."""
+
+
+class InvalidGrant(PlanError):
+    """Refresh authorization is no longer valid."""
 
 
 def authorization(host, client, redirect, state, nonce, verifier, consent=False):
@@ -153,6 +160,20 @@ def exchange(client, **grant):
         timeout=20,
     )
     if r.status_code != 200:
+        if r.status_code in (400, 401):
+            try:
+                error = r.json().get("error")
+            except (ValueError, AttributeError):
+                error = None
+            if isinstance(error, dict):
+                error = error.get("code")
+            if r.status_code == 401 or error in (
+                "invalid_grant",
+                "refresh_token_expired",
+                "refresh_token_revoked",
+                "refresh_token_reused",
+            ):
+                raise InvalidGrant("Please sign in again.")
         raise PlanError(
             f"Credential exchange failed (HTTP {r.status_code}). Please sign in again."
         )
@@ -164,7 +185,36 @@ class Plan:
         self.client = client
         self.account = hashlib.sha256((client + ":" + subject).encode()).hexdigest()
         self.model = None
-        self.update(tokens)
+        self.subject = subject
+        self.owner = None
+        self.lock = RLock()
+        self.refresh = self.access = None
+        self.expires = 0
+        if tokens is not None:
+            self.update(tokens)
+
+    @classmethod
+    def restored(cls, owner, record):
+        plan = cls(record["client"], record["subject"], None)
+        plan.owner, plan.refresh, plan.model = owner, record["refresh"], record["model"]
+        return plan
+
+    def persist(self, owner):
+        with self.lock:
+            if credentials.save(
+                owner, self.client, self.subject, self.refresh, self.model
+            ):
+                self.owner = owner
+            elif self.owner:
+                credentials.delete(owner)
+                self.owner = None
+
+    def select(self, model):
+        with self.lock:
+            if self.model != model:
+                self.model = model
+                if self.owner:
+                    self.persist(self.owner)
 
     def update(self, tokens):
         if DIRECT not in tokens.get("scope", "").split():
@@ -177,20 +227,43 @@ class Plan:
             raise PlanError("No usable access token was granted.")
         self.expires = time.time() + int(tokens["expires_in"])
         self.access = tokens["access_token"]
-        self.refresh = tokens.get("refresh_token")
+        self.refresh = tokens.get("refresh_token") or self.refresh
 
     def headers(self):
-        if time.time() >= self.expires - 60:
-            if not self.refresh:
-                raise PlanError("Session expired. Please sign in again.")
-            self.update(
-                exchange(
-                    self.client, grant_type="refresh_token", refresh_token=self.refresh
-                )
-            )
-        return {"Authorization": "Bearer " + self.access}
+        with self.lock:
+            if time.time() >= self.expires - 60:
+                if not self.refresh:
+                    raise InvalidGrant("Session expired. Please sign in again.")
+                try:
+                    tokens = exchange(
+                        self.client,
+                        grant_type="refresh_token",
+                        refresh_token=self.refresh,
+                    )
+                    if tokens.get("refresh_token"):
+                        self.refresh = tokens["refresh_token"]
+                        if self.owner:
+                            self.persist(self.owner)
+                    self.update(tokens)
+                except InvalidGrant:
+                    self.access = self.refresh = None
+                    if self.owner:
+                        credentials.delete(self.owner)
+                    raise
+                except (httpx.HTTPError, ValueError, KeyError, OSError):
+                    raise PlanError(
+                        "Could not refresh ChatGPT. Try again later."
+                    ) from None
+            return {"Authorization": "Bearer " + self.access}
 
     def logout(self):
+        with self.lock:
+            if self.owner:
+                credentials.delete(self.owner)
+                self.owner = None
+            self._revoke()
+
+    def _revoke(self):
         try:
             if self.refresh:
                 r = httpx.post(
@@ -218,7 +291,10 @@ def sign_in(new=False, consent=False, *, interactive=True, cancelled=None):
     folder = (
         Path(config_root) if config_root else Path.home() / ".config"
     ) / "CineAgent"
-    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    except OSError:
+        pass
     path = folder / "registrations.json"
     saved = {"host": uuid.uuid4().urn, "clients": {}}
     if path.exists():
@@ -235,10 +311,13 @@ def sign_in(new=False, consent=False, *, interactive=True, cancelled=None):
 
     def save():
         tmp = path.with_suffix("." + uuid.uuid4().hex)
-        tmp.write_text(json.dumps(saved))
-        tmp.replace(path)
-        if os.name == "posix":
-            os.chmod(path, 0o600)
+        try:
+            tmp.write_text(json.dumps(saved))
+            tmp.replace(path)
+            if os.name == "posix":
+                os.chmod(path, 0o600)
+        except OSError:
+            print("Could not save registration. Continuing in memory.")
 
     if not path.exists():
         save()
