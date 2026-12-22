@@ -1,6 +1,6 @@
 # Cinematica
 
-**Version 2.3.0** · [Release notes](#230)
+**Version 2.4.0** · [Release notes](#240)
 
 A lightweight movie and TV lookup app that hides ratings by default. They stay hidden until you choose to reveal them, so you can learn about a title before seeing what others think.
 
@@ -26,9 +26,9 @@ Many movie sites lead with a score, which shapes your opinion before you've read
 - **No guesswork.** Missing information stays missing. Cinematica does not invent scores, award recipients, or production figures.
 - **Yours to keep.** Your watchlist and search history stay in your browser.
 
-## NEW FEATURE: CINEAGENT
+## NEW FEATURE: Matinée
 
-**Ask Matinée** is a built-in AI assistant available as a floating chat panel on every page of Cinematica. It lets you search the catalog, get recommendations, ask plot and theme questions, run analytics, and draft watchlist emails without leaving the app.
+**Matinée** is a built-in AI assistant available as a floating chat panel on every page of Cinematica. It lets you search the catalog, get recommendations, ask plot and theme questions, run analytics, and draft watchlist emails without leaving the app.
 
 ### What Matinée can do
 
@@ -58,11 +58,13 @@ For full architecture, Docker Compose, environment variables, and CLI details, s
 
 ## Changelog
 
-### Unreleased
+### 2.4.0
 
-- Renamed Cinematica's film and TV assistant to **Matinée**.
+- Renamed Cinematica's film and TV assistant to **Matinée**. While a request is being processed, recognized titles can display a poster alongside **Analyzing [title]** when a poster is available locally.
 
 - Local `npm run dev:all` traces now show ChatGPT instructions, input, output, model, reasoning effort and per-call timing. Set `CINE_TRACE_PROMPTS=0` to keep only the route timeline.
+
+- Local development saves redacted chat traces to a rotating, Git-ignored debug log. Set `CINE_TRACE_FILE=0` to disable file logging.
 
 - Catalog imports now save titles immediately and queue MiniLM indexing. Recommendations can use catalog fields while the encoder warms up. The default service and proxy timeouts are now 60 and 65 seconds.
 
