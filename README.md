@@ -15,7 +15,7 @@ A lightweight movie and TV lookup app that hides ratings by default. They stay h
 - **Find where to watch.** See streaming, rental, and purchase options for your region.
 - **Explore Oscar history.** Open any ceremony and filter by category, winners, or nominees.
 - **Keep a watchlist.** Save up to 200 titles in your browser, mark them watched, rate them in half-star steps, and import or export your list as JSON.
-- **Ask CineAgent.** Ask follow-up questions about the title you're viewing, such as "Something like this."
+- **Ask Matinée.** Ask follow-up questions about the title you're viewing, such as "Something like this."
 
 ## Why Cinematica?
 
@@ -28,17 +28,17 @@ Many movie sites lead with a score, which shapes your opinion before you've read
 
 ## NEW FEATURE: CINEAGENT
 
-**Ask CineAgent** is a built-in AI assistant available as a floating chat panel on every page of Cinematica. It lets you search the catalog, get recommendations, ask plot and theme questions, run analytics, and draft watchlist emails without leaving the app.
+**Ask Matinée** is a built-in AI assistant available as a floating chat panel on every page of Cinematica. It lets you search the catalog, get recommendations, ask plot and theme questions, run analytics, and draft watchlist emails without leaving the app.
 
-### What CineAgent can do
+### What Matinée can do
 
 - **Natural-language search & follow-ups:** Ask for titles by genre, year, director, runtime, or mood, then refine results conversationally (e.g., *"90s thrillers rated above 7"*).
 - **Hybrid recommendations:** Blends structured filters with local MiniLM similarity to suggest similar titles and explain why they match.
-- **Context-aware Q&A:** When you're viewing a title page, CineAgent knows which title is open (enriched safely from the server's cache with no extra OMDb call). You can ask *"Something like this"* or *"What themes stand out here (no spoilers)?"*, and dismiss the context chip anytime.
+- **Context-aware Q&A:** When you're viewing a title page, Matinée knows which title is open (enriched safely from the server's cache with no extra OMDb call). You can ask *"Something like this"* or *"What themes stand out here (no spoilers)?"*, and dismiss the context chip anytime.
 - **Source-cited answers:** Knowledge answers cite retrieved passages as expandable chips showing the quoted text.
-- **Ratings stay opt-in:** Just like the main app, CineAgent hides `/10` ratings by default unless you explicitly ask for ratings or scores.
+- **Ratings stay opt-in:** Just like the main app, Matinée hides `/10` ratings by default unless you explicitly ask for ratings or scores.
 - **Explicit email draft gate:** Watchlist emails are mock-only and require separate **Draft**, **Edit**, **Approve**, and **Send** steps. Editing a draft resets its approval.
-- **Safe & local-first:** The browser only communicates with Express (`/api/agent/*`), never directly with Python. If CineAgent is offline, Cinematica continues working normally.
+- **Safe & local-first:** The browser only communicates with Express (`/api/agent/*`), never directly with Python. If Matinée is offline, Cinematica continues working normally.
 
 ### How to use it
 
@@ -46,19 +46,21 @@ Many movie sites lead with a score, which shapes your opinion before you've read
    ```bash
    npm run dev:all
    ```
-   This launches the Node web app and the Python FastAPI CineAgent service on loopback with a shared local token. (To run via Docker Compose instead, use `docker compose up --build`.)
-2. **Open the chat panel:** Click the **Ask CineAgent** button in the bottom-right corner of any page (press `Escape` to close).
+   This launches the Node web app and the Python FastAPI Matinée service on loopback with a shared local token. (To run via Docker Compose instead, use `docker compose up --build`.)
+2. **Open the chat panel:** Click the **Ask Matinée** button in the bottom-right corner of any page (press `Escape` to close).
 3. **Optional — sign in or expand the catalog:**
    - On localhost, click **Continue with ChatGPT** to connect automatically. Stay signed out to use local rules.
-   - With TMDB or OMDb configured, CineAgent automatically saves missing titles and additional matches to SQLite for offline use.
+   - With TMDB or OMDb configured, Matinée automatically saves missing titles and additional matches to SQLite for offline use.
 4. **Ask a question:** Try one of the starter prompts, ask a follow-up about the current title, or click a returned title card to jump straight to its Cinematica page.
 5. **Clear chat** removes conversation history and unsent drafts. Use **Sign out** to disconnect ChatGPT.
 
-For full architecture, Docker Compose, environment variables, and CLI details, see [CineAgent assistant](#cineagent-assistant) below.
+For full architecture, Docker Compose, environment variables, and CLI details, see [Matinée assistant](#matinée-assistant) below.
 
 ## Changelog
 
 ### Unreleased
+
+- Renamed Cinematica's film and TV assistant to **Matinée**.
 
 - Local `npm run dev:all` traces now show ChatGPT instructions, input, output, model, reasoning effort and per-call timing. Set `CINE_TRACE_PROMPTS=0` to keep only the route timeline.
 
@@ -66,9 +68,9 @@ For full architecture, Docker Compose, environment variables, and CLI details, s
 
 ### 2.3.1
 
-- Removed the **Manage usage** link and the catalog lookup checkbox from the CineAgent panel. The sign-in notice still explains plan usage.
-- When configured, TMDB and OMDb lookups now run automatically for missing titles or too few matches, even if lookup was previously unchecked. CineAgent saves imported titles and overview embeddings for offline use.
-- Web and CLI sign-ins now choose the model automatically, including after a saved login is restored. CineAgent prefers GPT-5.4 nano for routing, extraction and ranking, then other lightweight models available to the account. It requests the lowest advertised reasoning effort and leaves effort unset when the catalog lists no recognized levels.
+- Removed the **Manage usage** link and the catalog lookup checkbox from the Matinée panel. The sign-in notice still explains plan usage.
+- When configured, TMDB and OMDb lookups now run automatically for missing titles or too few matches, even if lookup was previously unchecked. Matinée saves imported titles and overview embeddings for offline use.
+- Web and CLI sign-ins now choose the model automatically, including after a saved login is restored. Matinée prefers GPT-5.4 nano for routing, extraction and ranking, then other lightweight models available to the account. It requests the lowest advertised reasoning effort and leaves effort unset when the catalog lists no recognized levels.
 
 ### 2.3.0
 
@@ -84,7 +86,7 @@ For full architecture, Docker Compose, environment variables, and CLI details, s
 - Moved public ratings and awards out of the initial title page HTML. The browser requests them when you open the panel.
 - Added regional **Where to watch** listings with a labeled US fallback, plus TMDB-to-IMDb links.
 - Added an Oscars archive with ceremony navigation, category filters, and separate views for wins and nominations.
-- CineAgent can use the current title for follow-up questions. The proxy looks up context in its server cache without issuing another OMDb request.
+- Matinée can use the current title for follow-up questions. The proxy looks up context in its server cache without issuing another OMDb request.
 
 #### Search and TV
 
@@ -92,14 +94,14 @@ For full architecture, Docker Compose, environment variables, and CLI details, s
 - Added paginated title search with year and type filters. Selecting a result opens its exact IMDb record. Back and Forward restore filters, results, and scroll position.
 - Added season and episode guides, opt-in episode ratings, runtime and watch-time estimates, and Primetime Emmy honors. The app combines available OMDb, TMDB, TVMaze, and Wikidata records and labels partial results.
 
-#### CineAgent
+#### Matinée
 
 - Added a live timeline to `npm run dev:all`. Each web chat request has a short ID and elapsed times for routing, model calls, database lookups, retrieval, and session updates. Set `CINE_TRACE=0` to disable it.
 - Added **Continue with ChatGPT** to the localhost panel. Choose a model available to your account, check the connection indicator, switch to local rules, or sign out. Credentials stay in server memory for the session. Failed plan requests never fall back to API-key billing.
-- Added [live catalog expansion](#try-live-catalog-expansion). CineAgent checks SQLite first, then uses TMDB for missing titles and sparse filtered searches. OMDb provides a fallback for named titles. Include the release year to distinguish remakes.
+- Added [live catalog expansion](#try-live-catalog-expansion). Matinée checks SQLite first, then uses TMDB for missing titles and sparse filtered searches. OMDb provides a fallback for named titles. Include the release year to distinguish remakes.
 - New titles, available credits, source passages, and MiniLM overview vectors persist across restarts. The panel reports how many titles were saved. Turn off live lookup independently of ChatGPT, or set `CINE_LIVE=0` for the whole service. The offline CLI now reuses cached MiniLM weights when available.
 - Added regression tests for session isolation, model selection, provider outages, rate limits, duplicate imports, and offline retrieval after reopening the database.
-- Added [Ask CineAgent](#cineagent-assistant) across the site. The keyboard-accessible panel supports linked title cards, expandable source quotes, and tab-scoped history. On small screens it fills the display.
+- Added [Ask Matinée](#matinée-assistant) across the site. The keyboard-accessible panel supports linked title cards, expandable source quotes, and tab-scoped history. On small screens it fills the display.
 - Added natural-language catalog search, follow-up filters, and SQL analytics. Validated filters produce parameterized SQLite queries capped at 50 titles. Sessions expire after inactivity.
 - Combined structured filters with local MiniLM similarity for recommendations. Each suggestion includes comparable titles. Knowledge answers cite retrieved passages and decline questions with insufficient evidence.
 - Added watchlist email drafts with separate approval and mock delivery. Editing a draft invalidates its approval. Clear chat now waits for server confirmation so a failed deletion can be retried.
@@ -114,7 +116,7 @@ For full architecture, Docker Compose, environment variables, and CLI details, s
 
 #### Title pages and awards
 
-- Refreshed title pages, poster backgrounds, rating graphics, and the episode guide. Added a Specials section when available and a compact CineAgent launcher for narrow screens.
+- Refreshed title pages, poster backgrounds, rating graphics, and the episode guide. Added a Specials section when available and a compact Matinée launcher for narrow screens.
 - Updated Oscar records through award year 2025 and added individual and shared recipients. Missing IMDb IDs are filled only when the title and award year identify one record unambiguously.
 
 #### Reliability and security
@@ -188,7 +190,7 @@ aggregation.js          Provider fallbacks, TV metadata, episode merging, cachin
 search-results.js       Search validation and result mapping
 validators.js           ID validation and safe JSON embedding
 oscars-browser.js       Ceremony index and award filtering
-agent-proxy.js          CineAgent session proxy
+agent-proxy.js          Matinée session proxy
 cineagent/              Python agents, FastAPI service, CLI, SQLite catalog
 public/                 Browser scripts and images
 views/                  EJS templates (index.ejs holds the main UI, CSS, and JS)
@@ -349,15 +351,15 @@ docker run --rm --name cinematica -p 3000:3000 --env-file .env cinematica
 
 The image sets `NODE_ENV=production`. Its health check calls `/healthz`; use `/readyz` when you need startup readiness. `POST /cache/reset` is disabled unless you set `CACHE_RESET_TOKEN`; send it as a bearer token. Rate limits and caches are per process.
 
-## CineAgent assistant
+## Matinée assistant
 
-An optional **Ask CineAgent** chat drawer backed by the Python service in `cineagent/`. The browser talks only to same-origin Express routes (`/api/agent/*`), never to Python directly. If the service is down, the site still works and the chat shows "Assistant is unavailable right now".
+An optional **Ask Matinée** chat drawer backed by the Python service in `cineagent/`. The browser talks only to same-origin Express routes (`/api/agent/*`), never to Python directly. If the service is down, the site still works and the chat shows "Assistant is unavailable right now".
 
 ```mermaid
 flowchart LR
     Browser["Browser (views/cineagent.ejs + public/cineagent.js)"]
     Node["Express proxy (/api/agent/*, agent-proxy.js)"]
-    Agent["CineAgent FastAPI (127.0.0.1:8001)"]
+    Agent["Matinée FastAPI (127.0.0.1:8001)"]
     Core["Orchestrator + Email Guard"]
     DB["SQLite catalog, sessions & mock drafts"]
     CLI["CLI (cineagent.channels.cli)"]
@@ -372,7 +374,7 @@ flowchart LR
     CLI --> Core
 ```
 
-### Run Node and CineAgent together
+### Run Node and Matinée together
 
 ```bash
 npm run dev:all
@@ -384,11 +386,11 @@ On local development runs, ChatGPT requests appear in cyan, completed responses 
 
 **Privacy**  Treat terminal output as chat history. Headers and error bodies are excluded. Redaction masks common credentials, email addresses and phone numbers but can miss personal details. Before recording or sharing logs, set `CINE_TRACE_PROMPTS=0` in the root `.env` or shell and restart. Prompt logging stays off for production and externally hosted agents.
 
-On localhost, open **Ask CineAgent**, choose **Continue with ChatGPT**, and finish consent in your browser. When the panel says **ChatGPT connected**, start chatting. Sign out to return to local rules. ChatGPT receives your prompt, recent turns, and selected catalog context, and a failed plan request never falls back to API billing. Sign-in needs Node, Python, and your browser on the same machine, and it is disabled in Compose. By default, login lasts until the temporary session ends, the service restarts, or the account is idle for 30 minutes.
+On localhost, open **Ask Matinée**, choose **Continue with ChatGPT**, and finish consent in your browser. When the panel says **ChatGPT connected**, start chatting. Sign out to return to local rules. ChatGPT receives your prompt, recent turns, and selected catalog context, and a failed plan request never falls back to API billing. Sign-in needs Node, Python, and your browser on the same machine, and it is disabled in Compose. By default, login lasts until the temporary session ends, the service restarts, or the account is idle for 30 minutes.
 
-On Windows, check **Keep me signed in** before connecting. Wait for the connected status. Access tokens stay in Python memory. CineAgent encrypts the refresh token and model identifier with [Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) under `%LOCALAPPDATA%\CineAgent\`. If storage is unavailable, the session stays temporary. The CLI remains temporary.
+On Windows, check **Keep me signed in** before connecting. Wait for the connected status. Access tokens stay in Python memory. Matinée encrypts the refresh token and model identifier with [Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) under `%LOCALAPPDATA%\CineAgent\`. If storage is unavailable, the session stays temporary. The CLI remains temporary.
 
-Return with the same Windows user, browser profile and hostname. The private browser cookie lasts up to a year and renews on connection. A different browser or a cleared cookie requires another login. Sign out before clearing cookies so CineAgent can find and remove the saved credential. If remote revocation fails, disconnect CineAgent in ChatGPT settings. Software running as your Windows user can still access your credentials.
+Return with the same Windows user, browser profile and hostname. The private browser cookie lasts up to a year and renews on connection. A different browser or a cleared cookie requires another login. Sign out before clearing cookies so Matinée can find and remove the saved credential. If remote revocation fails, disconnect Matinée in ChatGPT settings. Software running as your Windows user can still access your credentials.
 
 If restoration fails while offline, use local rules and choose **Reconnect** when online. Expired or revoked authorization requires a new sign-in. See [OpenAI's plan usage guide](https://developers.openai.com/siwc/token-sharing-open-source).
 
@@ -398,7 +400,7 @@ With a real catalog, the [local embedding dependencies](cineagent/README.md#choo
 
 1. Ask `Find movie "The Station Agent" (2003)`. On a miss, the panel reports how many titles were saved.
 2. Ask `Summarize The Station Agent` or `Recommend movies like The Station Agent`. The saved records survive a restart and **Clear chat**.
-3. Try `Find 2 French drama movies from 2008`. With too few matches, CineAgent can find more titles on TMDB, then reapply the original SQLite filters.
+3. Try `Find 2 French drama movies from 2008`. With too few matches, Matinée can find more titles on TMDB, then reapply the original SQLite filters.
 
 Only the real catalog expands; synthetic samples and the Compose catalog stay local. Catalog providers receive search terms (titles, people, filter values), and free-form queries are ranked locally. The catalog grows on demand and stays incomplete, so analytics cover stored titles only.
 
@@ -431,11 +433,11 @@ The interactive CLI is documented in `cineagent/README.md`. Watchlist email acti
 | Command | Purpose |
 | --- | --- |
 | `npm run dev` | Start with Node's file watcher. |
-| `npm run dev:all` | Start Node and the local CineAgent service together. |
+| `npm run dev:all` | Start Node and the local Matinée service together. |
 | `npm start` | Start the HTTP server. |
 | `npm test` | Run Jest/Supertest with open-handle detection. |
 
-Tests mock all external HTTP and use dummy credentials, so no API keys or `.env` file are needed. They cover search and episode validation, provider fallbacks, rate limits, caching, Oscar indexing, TV calculations, the CineAgent proxy, and chat UI security.
+Tests mock all external HTTP and use dummy credentials, so no API keys or `.env` file are needed. They cover search and episode validation, provider fallbacks, rate limits, caching, Oscar indexing, TV calculations, the Matinée proxy, and chat UI security.
 
 The 2.2.0 run passed 193 Node tests across 12 suites and 117 Python tests; Ruff and Black also passed.
 

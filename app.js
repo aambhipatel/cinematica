@@ -226,7 +226,7 @@ const logLimiter = rateLimit({
     legacyHeaders: false
 });
 
-app.use('/api/agent', require('./agent-proxy').createAgentProxy({ logger, cache: searchCache }));
+app.use('/api/agent', require('./agent-proxy').createAgentProxy({ logger, cache: searchCache, getTop100: () => imdbTop100 }));
 
 // Request body parser with strict size limit
 app.use(express.json({ limit: '10kb' }));

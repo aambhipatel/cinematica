@@ -25,10 +25,127 @@
     const rawContextId = panel.dataset.contextImdbId || '';
     const rawContextType = panel.dataset.contextType === 'series' ? 'series' : (panel.dataset.contextType === 'movie' ? 'movie' : '');
     const rawContextTitle = panel.dataset.contextTitle || '';
+    const rawContextPoster = panel.dataset.contextPoster || '';
+    const allowedPosterHosts = new Set(['m.media-amazon.com', 'image.tmdb.org', 'static.tvmaze.com']);
+    function safePosterUrl(raw) {
+        if (!raw || typeof raw !== 'string') return '';
+        try {
+            const url = new URL(raw);
+            return url.protocol === 'https:' && allowedPosterHosts.has(url.hostname) ? url.href : '';
+        } catch { return ''; }
+    }
     let contextDismissed = false;
     let activeContext = (/^tt\d{7,10}$/.test(rawContextId) && rawContextType)
-        ? { imdb_id: rawContextId, type: rawContextType, title: rawContextTitle }
+        ? { imdb_id: rawContextId, type: rawContextType, title: rawContextTitle, poster: safePosterUrl(rawContextPoster) }
         : null;
+    let stepTimer = null;
+    let previewToken = 0;
+
+    function extractMentionedTitle(message) {
+        if (typeof message !== 'string') return '';
+        const text = message.trim();
+        if (!text) return '';
+        const quoted = text.match(/["\u201c]([^"\u201d]{2,80})["\u201d]/);
+        if (quoted) return quoted[1].trim();
+        const patterns = [
+            /\b(?:like|similar to|summarize|tell me about|what happens in|what is the plot of|what is the story of|about|analyze|review)\s+([^?.!,"]{2,60})/i,
+            /\b(?:symbol|motif|ending|theme|themes)\s+(?:in|of|from)\s+([^?.!,"]{2,60})/i
+        ];
+        for (const re of patterns) {
+            const m = text.match(re);
+            if (!m) continue;
+            const candidate = m[1].replace(/^(?:the (?:movie|film|show|series)|a|an)\s+/i, '').replace(/\s+\(\d{4}\)$/, '').trim();
+            if (candidate && !/^(?:this|it|that|here|the (?:first|second|third|fourth|fifth|last) one|me|my|something|movies?|films?|shows?)$/i.test(candidate)) {
+                return candidate;
+            }
+        }
+        return '';
+    }
+
+    function thinkingSteps(message) {
+        const s = String(message || '').toLowerCase();
+        const steps = [];
+        if (connected) steps.push('Prompting ChatGPT');
+        else steps.push('Parsing your request');
+        if (/\b(like|similar|recommend|suggest|watch|more like)\b/.test(s)) {
+            steps.push('Checking local catalog', 'Running through recommendation agent', 'Matching story similarity', 'Finding comparable titles');
+        } else if (/\b(symbol|motif|plot|summary|summarize|tell me about|happens|opening scene|theme|themes|what is)\b/.test(s)) {
+            steps.push('Screening metadata & context', 'Running through knowledge agent', 'Verifying source passages');
+        } else if (/\b(average|mean|trend|decade|win rate|oscar|director|runtime)\b/.test(s)) {
+            steps.push('Running through analytics agent', 'Aggregating catalog records');
+        } else {
+            steps.push('Checking local catalog', 'Running through search agent', 'Screening candidate titles');
+        }
+        steps.push('Preparing your reply');
+        return steps;
+    }
+
+    function stopWaitVisuals() {
+        clearInterval(stepTimer);
+        stepTimer = null;
+        previewToken++;
+        const posterEl = get('wait-poster');
+        if (posterEl) { posterEl.hidden = true; posterEl.removeAttribute('src'); }
+    }
+
+    function setWaitMovie(title, poster) {
+        const titleEl = get('wait-title');
+        const posterEl = get('wait-poster');
+        if (titleEl) titleEl.textContent = title ? 'Analyzing ' + title : 'Matinée is thinking';
+        if (posterEl) {
+            const safe = safePosterUrl(poster);
+            if (safe) {
+                posterEl.src = safe;
+                posterEl.alt = title ? title + ' poster' : '';
+                posterEl.hidden = false;
+                posterEl.onerror = () => { posterEl.hidden = true; posterEl.removeAttribute('src'); };
+            } else {
+                posterEl.hidden = true;
+                posterEl.removeAttribute('src');
+            }
+        }
+    }
+
+    function startWaitVisuals(path, data) {
+        stopWaitVisuals();
+        const stepEl = get('wait-step');
+        if (path !== 'chat') {
+            setWaitMovie('', '');
+            if (stepEl) stepEl.textContent = path.startsWith('email/') ? 'Updating draft state' : 'Updating session';
+            return;
+        }
+        const message = String(data?.message || '');
+        const steps = thinkingSteps(message);
+        let idx = 0;
+        if (stepEl) stepEl.textContent = steps[0];
+        stepTimer = setInterval(() => {
+            idx = Math.min(idx + 1, steps.length - 1);
+            if (stepEl) stepEl.textContent = steps[idx];
+        }, 1400);
+
+        const mentioned = extractMentionedTitle(message);
+        const refersToActive = activeContext && !contextDismissed && /\b(this|it|here)\b/i.test(message);
+        if (refersToActive) {
+            setWaitMovie(activeContext.title || activeContext.imdb_id, activeContext.poster);
+            return;
+        }
+        if (mentioned) {
+            setWaitMovie(mentioned, '');
+            const token = ++previewToken;
+            fetch('/api/agent/preview', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message })
+            })
+                .then(r => r && r.ok ? r.json() : null)
+                .then(preview => {
+                    if (token !== previewToken || !busy || !preview) return;
+                    if (preview.title || preview.poster) setWaitMovie(preview.title || mentioned, preview.poster);
+                })
+                .catch(() => {});
+        } else {
+            setWaitMovie('', '');
+        }
+    }
     const contextChip = get('context-chip');
     const contextLabel = get('context-label');
     const contextDismiss = get('context-dismiss');
@@ -184,7 +301,7 @@
         const node = element('div', turn.user ? 'ca-user' : 'ca-answer');
         if (turn.user) node.textContent = turn.user;
         else {
-            node.append(element('strong', 'ca-name', 'CineAgent'));
+            node.append(element('strong', 'ca-name', 'Matinée'));
             if (turn.catalog_added) {
                 const count = turn.catalog_added;
                 node.append(element('small', 'ca-cache', count + (count === 1 ? ' title' : ' titles') + ' saved for offline use'));
@@ -274,6 +391,7 @@
         busy = true;
         get('error').textContent = '';
         get('draft').inert = true;
+        startWaitVisuals(path, data);
         controls();
         scroll.scrollTop = scroll.scrollHeight;
         try {
@@ -289,6 +407,7 @@
         } catch {
             get('error').textContent = unavailable;
         } finally {
+            stopWaitVisuals();
             busy = false;
             get('draft').inert = false;
             controls();

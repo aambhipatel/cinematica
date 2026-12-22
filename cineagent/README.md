@@ -1,18 +1,18 @@
-# CineAgent
+# Matinée
 
-CineAgent is a Python 3.11+ film and TV assistant. Search a SQLite catalog, refine a watchlist in conversation, find similar stories, and ask questions with source citations. Email approval is simulated entirely on your computer.
+Matinée is a Python 3.11+ film and TV assistant. Search a SQLite catalog, refine a watchlist in conversation, find similar stories, and ask questions with source citations. Email approval is simulated entirely on your computer.
 
 ## Continue with ChatGPT
 
 On Windows with the project virtual environment installed, double-click `Start-CineAgent.cmd` to launch the interactive demo in the film-club session.
 
-Install with `python -m pip install -e ".[dev,local]"`. Run `python -m scripts.seed_sample` if neither database exists. Start `make chatgpt` or `python -m cineagent.channels.cli --chatgpt`. Sign in through your browser, review the permissions, then return to the terminal. CineAgent automatically prefers GPT-5.4 nano when available. Use `/logout` to end the session.
+Install with `python -m pip install -e ".[dev,local]"`. Run `python -m scripts.seed_sample` if neither database exists. Start `make chatgpt` or `python -m cineagent.channels.cli --chatgpt`. Sign in through your browser, review the permissions, then return to the terminal. Matinée automatically prefers GPT-5.4 nano when available. Use `/logout` to end the session.
 
 Try “I loved Interstellar but found Tenet confusing. Suggest three different movies.” Then ask “Compare Nolan and Villeneuve without spoilers.” Recommendations come from local candidates. GPT orders them and explains its choices. General film discussion uses model knowledge and can be wrong. Questions about specific summaries still use cited catalog text.
 
 Eligible requests can consume your ChatGPT plan allowance or credits. A turn may use multiple calls. You can review limits in ChatGPT Settings → Usage. This mode sends your questions, recent conversation, filters, title references and selected candidate metadata to OpenAI. Local embeddings, SQL and draft approvals stay in the app. No API key fallback is used. See [OpenAI's sign-in guide](https://developers.openai.com/siwc/token-sharing-open-source).
 
-The browser redirects to a temporary listener on 127.0.0.1. CineAgent checks state, PKCE, signed identity, nonce and plan scope. Access and refresh tokens live in process memory only. A normal exit attempts to revoke the session. The host UUID, issued client IDs and hashed account identifiers live under the user's local application data directory in CineAgent/registrations.json. Sign in again on restart. Use `--chatgpt --new-account` for another account or `--chatgpt --consent` to request sharing after declining it. Histories are separated by registration and session and retained in local SQLite for the existing 30-minute window.
+The browser redirects to a temporary listener on 127.0.0.1. Matinée checks state, PKCE, signed identity, nonce and plan scope. Access and refresh tokens live in process memory only. A normal exit attempts to revoke the session. The host UUID, issued client IDs and hashed account identifiers live under the user's local application data directory in CineAgent/registrations.json. Sign in again on restart. Use `--chatgpt --new-account` for another account or `--chatgpt --consent` to request sharing after declining it. Histories are separated by registration and session and retained in local SQLite for the existing 30-minute window.
 
 ## Follow the route
 
@@ -34,7 +34,7 @@ Install `python -m pip install -e ".[local]"` and set `TMDB_API_KEY` and/or `OMD
 
 - Try `Find TV show "Severance" (2022)`, then `Summarize Severance`. Use quotes and an optional release year for precise lookups. A local title hit skips the provider. Multiple matches need a more specific title or year for a citation.
 - Named searches, summaries and recommendation seeds can fetch missing titles. TMDB discovery can fill short result lists using supported filters such as year, genre and language. A lookup considers one page with at most four TMDB detail requests. Providers are paced, and successful discovery expansions have a one-hour cooldown for the same filters. Outages leave existing results available.
-- CineAgent screens provider text, saves the title with its available credits, genres and sources in SQLite, then queues the overview for local embedding. A single worker caches vectors by model and content. The in-memory queue holds up to 16 jobs including active work. Missing vectors retry on demand after a restart or queue overflow. It rechecks results against local filters. A title without usable plot text cannot be imported. OMDb-only records may lack normalized language or country. Existing records are not automatically refreshed.
+- Matinée screens provider text, saves the title with its available credits, genres and sources in SQLite, then queues the overview for local embedding. A single worker caches vectors by model and content. The in-memory queue holds up to 16 jobs including active work. Missing vectors retry on demand after a restart or queue overflow. It rechecks results against local filters. A title without usable plot text cannot be imported. OMDb-only records may lack normalized language or country. Existing records are not automatically refreshed.
 - Set `CINE_LIVE=0` to disable catalog calls. The HTTP chat field `live: false` disables them per turn. An explicit `chatgpt: false` defaults to local catalog access unless `live: true` is also supplied. The synthetic database never makes provider calls.
 
 ## Run the sample

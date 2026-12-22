@@ -3,10 +3,11 @@ const axios = require('axios');
 const rateLimit = require('express-rate-limit');
 const { randomBytes, randomUUID, createHash, timingSafeEqual } = require('crypto');
 const { LRUCache } = require('lru-cache');
-const { isImdbId } = require('./validators');
-const { contextKey } = require('./aggregation');
+const { isImdbId, safeHttpsUrl } = require('./validators');
+const { contextKey, searchKey } = require('./aggregation');
 const { detailKey } = require('./search-results');
 
+const POSTER_HOSTS = ['m.media-amazon.com', 'image.tmdb.org', 'static.tvmaze.com'];
 const cookie = 'cineagent';
 const unavailable = 'Assistant is unavailable right now';
 const fail = (res, status, code, message) => res.status(status).json({ error: { code, message } });
@@ -22,6 +23,56 @@ const endpoints = {
     '/session/clear': [],
     '/context/clear': []
 };
+
+function extractTitleHint(message) {
+    if (typeof message !== 'string') return '';
+    const text = message.trim();
+    if (!text) return '';
+    const quoted = text.match(/["\u201c]([^"\u201d]{2,80})["\u201d]/);
+    if (quoted) return quoted[1].trim();
+    const patterns = [
+        /\b(?:like|similar to|summarize|tell me about|what happens in|what is the plot of|what is the story of|about|analyze|review)\s+([^?.!,"]{2,60})/i,
+        /\b(?:symbol|motif|ending|theme|themes)\s+(?:in|of|from)\s+([^?.!,"]{2,60})/i
+    ];
+    for (const re of patterns) {
+        const m = text.match(re);
+        if (!m) continue;
+        const candidate = m[1].replace(/^(?:the (?:movie|film|show|series)|a|an)\s+/i, '').replace(/\s+\(\d{4}\)$/, '').trim();
+        if (candidate && !/^(?:this|it|that|here|the (?:first|second|third|fourth|fifth|last) one|me|my|something|movies?|films?|shows?)$/i.test(candidate)) {
+            return candidate;
+        }
+    }
+    return '';
+}
+
+function lookupPreviewPoster(hint, cache, getTop100) {
+    if (!hint) return { title: null, poster: null };
+    const norm = hint.toLowerCase();
+    // 1. Check in-memory searchCache first (0 upstream calls).
+    if (cache && typeof cache.get === 'function') {
+        const direct = cache.get(searchKey(hint));
+        if (direct && direct.Title) {
+            return { title: String(direct.Title), poster: safeHttpsUrl(direct.Poster, POSTER_HOSTS) };
+        }
+        if (typeof cache.values === 'function') {
+            for (const val of cache.values()) {
+                const movie = val?.movie || val;
+                if (movie && typeof movie.Title === 'string' && movie.Title.toLowerCase() === norm) {
+                    return { title: movie.Title, poster: safeHttpsUrl(movie.Poster, POSTER_HOSTS) };
+                }
+            }
+        }
+    }
+    // 2. Check local IMDb Top 100 list (0 upstream calls).
+    const list = typeof getTop100 === 'function' ? getTop100() : [];
+    if (Array.isArray(list)) {
+        const exact = list.find(item => typeof item?.title === 'string' && item.title.toLowerCase() === norm);
+        if (exact) {
+            return { title: exact.title, poster: safeHttpsUrl(exact.img, POSTER_HOSTS) };
+        }
+    }
+    return { title: hint, poster: null };
+}
 
 // F4: Enrich { imdb_id, type } strictly from server-side searchCache (0 OMDb calls).
 function enrichPageContext(raw, cache) {
@@ -76,6 +127,7 @@ function sameFingerprint(a, b) {
 function createAgentProxy({
     logger,
     cache = null,
+    getTop100 = null,
     max = Number(process.env.AGENT_RATE_LIMIT || 30),
     timeout = Number(process.env.AGENT_PROXY_TIMEOUT_MS || process.env.AGENT_TIMEOUT_MS || 65000),
     client = axios.create({
@@ -110,6 +162,14 @@ function createAgentProxy({
     router.use((err, req, res, next) => {
         const status = err.status === 413 ? 413 : 400;
         return fail(res, status, 'INVALID_BODY', 'Check the request format and size.');
+    });
+
+    // Local-only poster preview for the CineAgent "Analyzing [movie]" indicator (0 upstream calls).
+    router.post('/preview', (req, res) => {
+        const message = typeof req.body?.message === 'string' ? req.body.message.slice(0, 1000) : '';
+        const hint = extractTitleHint(message);
+        if (!hint) return res.json({ title: null, poster: null });
+        return res.json(lookupPreviewPoster(hint, cache, getTop100));
     });
 
     for (const [path, fields] of Object.entries(endpoints)) {

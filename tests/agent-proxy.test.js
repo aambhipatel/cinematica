@@ -186,6 +186,33 @@ test('F4: proxy enriches page_context strictly from cache and ignores client tit
     expect(proxyClient.post.mock.calls[2][0]).toBe('/context/clear');
 });
 
+test('POST /api/agent/preview returns local poster from cache or top100 with zero upstream calls', async () => {
+    const { LRUCache } = require('lru-cache');
+    const { searchKey } = require('../aggregation');
+    const cache = new LRUCache({ max: 10, ttl: 60000 });
+    cache.set(searchKey('Inception'), { Title: 'Inception', Poster: 'https://m.media-amazon.com/images/inception.jpg' });
+    const proxyClient = { post: jest.fn() };
+    const top100 = [{ title: 'Interstellar', img: 'https://m.media-amazon.com/images/interstellar.jpg' }];
+    const previewApp = express().use('/api/agent', createAgentProxy({ client: proxyClient, logger, cache, getTop100: () => top100, max: 10 }));
+
+    const r1 = await request(previewApp).post('/api/agent/preview')
+        .set('Host', 'example.test').set('Origin', 'http://example.test')
+        .send({ message: 'something like Inception' }).expect(200);
+    expect(r1.body).toEqual({ title: 'Inception', poster: 'https://m.media-amazon.com/images/inception.jpg' });
+
+    const r2 = await request(previewApp).post('/api/agent/preview')
+        .set('Host', 'example.test').set('Origin', 'http://example.test')
+        .send({ message: 'summarize Interstellar' }).expect(200);
+    expect(r2.body).toEqual({ title: 'Interstellar', poster: 'https://m.media-amazon.com/images/interstellar.jpg' });
+
+    const r3 = await request(previewApp).post('/api/agent/preview')
+        .set('Host', 'example.test').set('Origin', 'http://example.test')
+        .send({ message: '90s thrillers rated above 7' }).expect(200);
+    expect(r3.body).toEqual({ title: null, poster: null });
+
+    expect(proxyClient.post).not.toHaveBeenCalled();
+});
+
 test('only an opted-in confirmed login survives proxy restart and conversation clearing', async () => {
     client.post.mockResolvedValueOnce({ data: { state: 'pending' } });
     const login = await post('account').send({ action: 'login', remember: true, browser_id: 'fake' });

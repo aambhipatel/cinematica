@@ -128,10 +128,14 @@ test('configured catalog automatically imports titles despite legacy preferences
     expect(get('status').textContent).toBe('Local parser');
     expect(get('live')).toBeNull();
     reply({ reply: 'Found', catalog_added: 1 });
+    fetch.mockImplementation((url) => url === '/api/agent/preview'
+        ? Promise.resolve({ ok: true, json: async () => ({ title: 'Moon', poster: null }) })
+        : Promise.resolve({ ok: true, json: async () => ({ reply: 'Found', catalog_added: 1 }) }));
     get('input').value = 'Find "Moon"';
     get('compose').dispatchEvent(new window.Event('submit'));
     await settle();
-    expect(JSON.parse(fetch.mock.calls.at(-1)[1].body).live).toBe(true);
+    const chatCall = fetch.mock.calls.find(([url]) => url === '/api/agent/chat');
+    expect(JSON.parse(chatCall[1].body).live).toBe(true);
     expect(get('messages').textContent).toContain('1 title saved for offline use');
 });
 
@@ -166,4 +170,46 @@ test('opt-in restores the login and clear chat leaves the account connected', as
     await settle();
     expect(get('status').textContent).toBe('ChatGPT connected');
     expect(get('logout').hidden).toBe(false);
+});
+
+test('shows Analyzing movie title, tiny poster, and process steps when a film is mentioned', async () => {
+    let resolveChat;
+    fetch.mockImplementation((url) => {
+        if (url === '/api/agent/preview') {
+            return Promise.resolve({
+                ok: true,
+                json: async () => ({ title: 'Inception', poster: 'https://m.media-amazon.com/images/inception.jpg' })
+            });
+        }
+        return new Promise(resolve => { resolveChat = resolve; });
+    });
+    get('input').value = 'something like Inception';
+    get('compose').dispatchEvent(new window.Event('submit'));
+    await settle();
+    expect(get('wait').hidden).toBe(false);
+    expect(get('wait-title').textContent).toBe('Analyzing Inception');
+    expect(get('wait-poster').hidden).toBe(false);
+    expect(get('wait-poster').src).toBe('https://m.media-amazon.com/images/inception.jpg');
+    expect(get('wait-step').textContent).toBe('Parsing your request');
+    resolveChat({ ok: true, json: async () => ({ reply: 'Here are matches', results: [] }) });
+    await settle();
+    expect(get('wait').hidden).toBe(true);
+    expect(get('wait-poster').hidden).toBe(true);
+});
+
+test('shows Prompting ChatGPT step when connected to ChatGPT', async () => {
+    window.close();
+    mount(null, true);
+    window.alert = jest.fn();
+    reply({ state: 'connected', remembered: true });
+    get('open').click();
+    await settle();
+    let resolveChat;
+    fetch.mockImplementationOnce(() => new Promise(resolve => { resolveChat = resolve; }));
+    get('input').value = '90s thrillers rated above 7';
+    get('compose').dispatchEvent(new window.Event('submit'));
+    expect(get('wait-step').textContent).toBe('Prompting ChatGPT');
+    expect(get('wait-title').textContent).toBe('Matinée is thinking');
+    resolveChat({ ok: true, json: async () => ({ reply: 'ok', results: [] }) });
+    await settle();
 });

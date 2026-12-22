@@ -3,14 +3,15 @@
         <path stroke-linejoin="round" d="M7 18H5a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-7l-5 4z"/>
         <path fill="currentColor" stroke="none" d="M10 7v7l6-3.5z"/>
     </svg>
-    <span class="ca-open-label">Ask CineAgent</span>
+    <span class="ca-open-label">Ask Matinée</span>
 </button>
 <dialog id="ca-panel" aria-labelledby="ca-title"
     data-context-imdb-id="<%= typeof movie !== 'undefined' && movie && typeof isImdbId === 'function' && isImdbId(movie.imdbID) ? movie.imdbID : '' %>"
     data-context-title="<%= typeof movie !== 'undefined' && movie && movie.Title ? movie.Title : '' %>"
-    data-context-type="<%= typeof movie !== 'undefined' && movie && movie.Type === 'series' ? 'series' : (typeof movie !== 'undefined' && movie ? 'movie' : '') %>">
+    data-context-type="<%= typeof movie !== 'undefined' && movie && movie.Type === 'series' ? 'series' : (typeof movie !== 'undefined' && movie ? 'movie' : '') %>"
+    data-context-poster="<%= typeof movie !== 'undefined' && movie && movie.Poster && movie.Poster !== 'N/A' ? movie.Poster : '' %>">
     <header class="ca-header">
-        <h2 id="ca-title">Cine<span>Agent</span></h2>
+        <h2 id="ca-title">Matinée</h2>
         <button id="ca-clear" type="button">Clear chat</button>
         <button id="ca-close" type="button" aria-label="Close chat">
             <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M6 18L18 6"/></svg>
@@ -56,13 +57,25 @@
         </section>
         <div role="log" id="ca-messages" aria-label="Conversation" aria-live="polite" aria-relevant="additions"></div>
         <div id="ca-draft"></div>
-        <div id="ca-wait" role="status" hidden>CineAgent is typing<span>…</span></div>
+        <div id="ca-wait" role="status" aria-live="polite" hidden>
+            <div class="ca-wait-row">
+                <div class="ca-wait-copy">
+                    <div class="ca-wait-title-line">
+                        <strong id="ca-wait-title">Matinée is thinking</strong>
+                        <span class="ca-wait-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
+                    </div>
+                    <small id="ca-wait-step">Checking your request</small>
+                </div>
+                <img id="ca-wait-poster" class="ca-wait-poster" alt="" width="34" height="50" hidden>
+            </div>
+            <div class="ca-wait-bar" aria-hidden="true"><span></span></div>
+        </div>
         <div id="ca-error" role="alert"></div>
     </div>
     <footer class="ca-footer">
         <button id="ca-create" type="button" hidden>Draft watchlist email</button>
         <form id="ca-compose">
-            <textarea id="ca-input" aria-label="Message CineAgent" placeholder="Ask about a movie or show…" maxlength="1000" rows="1" required></textarea>
+            <textarea id="ca-input" aria-label="Message Matinée" placeholder="Ask about a movie or show…" maxlength="1000" rows="1" required></textarea>
             <button type="submit" id="ca-submit" aria-label="Send message" disabled>
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
             </button>
