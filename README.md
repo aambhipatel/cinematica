@@ -52,11 +52,19 @@ Many movie sites lead with a score, which shapes your opinion before you've read
    - On localhost, click **Continue with ChatGPT** to connect automatically. Stay signed out to use local rules.
    - With TMDB or OMDb configured, Matinée automatically saves missing titles and additional matches to SQLite for offline use.
 4. **Ask a question:** Try one of the starter prompts, ask a follow-up about the current title, or click a returned title card to jump straight to its Cinematica page.
-5. **Clear chat** removes conversation history and unsent drafts. Use **Sign out** to disconnect ChatGPT.
+5. Use **Sign out** in the chat header to disconnect ChatGPT.
 
 For full architecture, Docker Compose, environment variables, and CLI details, see [Matinée assistant](#matinée-assistant) below.
 
 ## Changelog
+
+### Unreleased
+
+- The Oscars archive shows film posters and acting nominees' headshots when available. With a TMDB key, the server imports image URLs in the background, newest ceremony first, at up to two calls per second. Reload to see newly cached images. The Git-ignored `.oscar-cache/images.json` survives restarts, and Docker Compose uses the `oscar-images` volume.
+- Enlarged Oscar artwork and adjusted the layout for narrow screens. Nominations for the same film can share a TMDB ID when the title and eligibility year identify it uniquely.
+- **Where to Watch** starts collapsed. Its TV icon and rotating chevron match the layout of the ratings drawer.
+- Matinée now offers three starter prompts featuring *The Matrix*, *Inception*, and *Interstellar*. The header groups ChatGPT status and sign-out controls, adds an info icon with a short explanation, and removes the Clear chat button.
+- Added an [80-case evaluation suite](cineagent/eval/README.md) for Matinée. It runs offline by default and requires confirmation before using ChatGPT. Separate tests cover sparse metadata and missing embeddings, and a rating experiment compares top-five recommendations with and without ratings.
 
 ### 2.4.0
 
@@ -401,7 +409,7 @@ If restoration fails while offline, use local rules and choose **Reconnect** whe
 With a real catalog, the [local embedding dependencies](cineagent/README.md#choose-a-catalog), and a catalog API key, the panel automatically looks up missing titles on TMDB or OMDb. This works independently of ChatGPT.
 
 1. Ask `Find movie "The Station Agent" (2003)`. On a miss, the panel reports how many titles were saved.
-2. Ask `Summarize The Station Agent` or `Recommend movies like The Station Agent`. The saved records survive a restart and **Clear chat**.
+2. Ask `Summarize The Station Agent` or `Recommend movies like The Station Agent`. The saved records survive a restart.
 3. Try `Find 2 French drama movies from 2008`. With too few matches, Matinée can find more titles on TMDB, then reapply the original SQLite filters.
 
 Only the real catalog expands; synthetic samples and the Compose catalog stay local. Catalog providers receive search terms (titles, people, filter values), and free-form queries are ranked locally. The catalog grows on demand and stays incomplete, so analytics cover stored titles only.

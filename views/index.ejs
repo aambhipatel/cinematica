@@ -248,6 +248,9 @@
         #episodesTab:not(.guide-ratings-visible) .episode-score { display: none; }
         .episode-upcoming { display: inline-block; color: #fde68a; font-size: 11px; font-weight: 600; margin-top: 6px; }
         .guide-chevron { width: 16px; height: 16px; color: #a8b2c1; transition: transform 180ms ease-out; }
+        #watchProvidersSection > summary::-webkit-details-marker { display: none; }
+        #watchProvidersSection[open] .watch-providers-chevron { transform: rotate(180deg); }
+        @media (prefers-reduced-motion: reduce) { .watch-providers-chevron { transition: none; } }
         .episode-entry[open] .guide-chevron { transform: rotate(180deg); color: #fbbf24; }
         .episode-entry[open] .episode-title { color: #fbbf24; }
         .episode-details { padding: 0 0 24px 40px; }
@@ -1041,10 +1044,16 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
 
                     <!-- F1: Where to Watch (above Ratings & awards, TMDB/JustWatch attribution) -->
                     <% if (typeof watchProviders !== 'undefined' && watchProviders && Array.isArray(watchProviders.availableRegions) && watchProviders.availableRegions.length) { %>
-                        <section id="watchProvidersSection" data-imdb-id="<%= movie.imdbID %>" aria-label="Where to watch"
-                            class="bg-[var(--velvet)] rounded-2xl border border-[var(--rule)] p-5 space-y-3">
-                            <div class="flex flex-wrap items-center justify-between gap-3">
-                                <h3 class="text-sm font-semibold text-[var(--linen)]">Where to watch</h3>
+                        <details id="watchProvidersSection" data-imdb-id="<%= movie.imdbID %>"
+                            class="bg-[var(--velvet)] rounded-2xl border border-[var(--rule)] p-5">
+                            <summary class="group flex list-none items-center justify-between gap-3 cursor-pointer text-sm font-semibold text-[var(--linen)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--projector)]">
+                                <span class="flex items-center gap-3">
+                                    <i class="fas fa-tv text-sm text-[var(--projector)]" aria-hidden="true"></i>
+                                    <span>Where to Watch</span>
+                                </span>
+                                <i class="watch-providers-chevron fas fa-chevron-down text-xs text-slate-400 group-hover:text-[var(--linen)] transition-transform duration-300" aria-hidden="true"></i>
+                            </summary>
+                            <div class="mt-3 space-y-3">
                                 <div class="flex items-center gap-2">
                                     <label for="watchRegionSelect" class="text-xs text-slate-400">Region</label>
                                     <select id="watchRegionSelect" class="h-8 px-2.5 rounded-lg bg-[#181c23] border border-[var(--rule)] text-xs text-[var(--linen)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--projector)]" style="color-scheme: dark;">
@@ -1053,36 +1062,36 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
                                         <% }) %>
                                     </select>
                                 </div>
+                                <p id="watchProvidersStatus" class="sr-only" role="status" aria-live="polite"></p>
+                                <div id="watchProvidersBody" class="space-y-2.5">
+                                    <% if (watchProviders.hasExactRegion === false && watchProviders.requestedRegion) { %>
+                                        <p class="text-xs text-slate-400">No listings for <%= watchProviders.requestedRegion %>. Showing <%= watchProviders.region %>.</p>
+                                    <% } %>
+                                    <% [['Stream', watchProviders.stream], ['Rent', watchProviders.rent], ['Buy', watchProviders.buy]].forEach(([label, items]) => { if (items && items.length) { %>
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <span class="text-xs font-medium text-slate-400 w-14 shrink-0"><%= label %></span>
+                                            <ul class="flex flex-wrap items-center gap-2" aria-label="<%= label %> providers">
+                                                <% items.forEach(item => { %>
+                                                    <li class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.04] border border-[var(--rule)] text-xs text-[var(--linen)]">
+                                                        <% if (item.logo) { %>
+                                                            <img src="<%= item.logo %>" alt="" width="16" height="16" loading="lazy" class="w-4 h-4 rounded object-cover shrink-0">
+                                                        <% } %>
+                                                        <span><%= item.name %></span>
+                                                    </li>
+                                                <% }) %>
+                                            </ul>
+                                        </div>
+                                    <% } }); %>
+                                    <% if (!watchProviders.stream.length && !watchProviders.rent.length && !watchProviders.buy.length) { %>
+                                        <p class="text-xs text-slate-400">No streaming, rent, or buy listings found for <%= watchProviders.region %>.</p>
+                                    <% } %>
+                                    <% if (watchProviders.link) { %>
+                                        <a href="<%= watchProviders.link %>" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs text-[var(--projector)] hover:underline mt-1">View regional listings on TMDB</a>
+                                    <% } %>
+                                </div>
+                                <p class="text-[11px] text-slate-400 pt-2 border-t border-[var(--rule)]">Streaming availability via <a class="underline hover:text-white" href="https://www.justwatch.com/" target="_blank" rel="noopener noreferrer">JustWatch</a> / <a class="underline hover:text-white" href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer">TMDB</a>.</p>
                             </div>
-                            <p id="watchProvidersStatus" class="sr-only" role="status" aria-live="polite"></p>
-                            <div id="watchProvidersBody" class="space-y-2.5">
-                                <% if (watchProviders.hasExactRegion === false && watchProviders.requestedRegion) { %>
-                                    <p class="text-xs text-slate-400">No listings for <%= watchProviders.requestedRegion %>. Showing <%= watchProviders.region %>.</p>
-                                <% } %>
-                                <% [['Stream', watchProviders.stream], ['Rent', watchProviders.rent], ['Buy', watchProviders.buy]].forEach(([label, items]) => { if (items && items.length) { %>
-                                    <div class="flex flex-wrap items-center gap-2">
-                                        <span class="text-xs font-medium text-slate-400 w-14 shrink-0"><%= label %></span>
-                                        <ul class="flex flex-wrap items-center gap-2" aria-label="<%= label %> providers">
-                                            <% items.forEach(item => { %>
-                                                <li class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.04] border border-[var(--rule)] text-xs text-[var(--linen)]">
-                                                    <% if (item.logo) { %>
-                                                        <img src="<%= item.logo %>" alt="" width="16" height="16" loading="lazy" class="w-4 h-4 rounded object-cover shrink-0">
-                                                    <% } %>
-                                                    <span><%= item.name %></span>
-                                                </li>
-                                            <% }) %>
-                                        </ul>
-                                    </div>
-                                <% } }); %>
-                                <% if (!watchProviders.stream.length && !watchProviders.rent.length && !watchProviders.buy.length) { %>
-                                    <p class="text-xs text-slate-400">No streaming, rent, or buy listings found for <%= watchProviders.region %>.</p>
-                                <% } %>
-                                <% if (watchProviders.link) { %>
-                                    <a href="<%= watchProviders.link %>" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs text-[var(--projector)] hover:underline mt-1">View regional listings on TMDB</a>
-                                <% } %>
-                            </div>
-                            <p class="text-[11px] text-slate-400 pt-2 border-t border-[var(--rule)]">Streaming availability via <a class="underline hover:text-white" href="https://www.justwatch.com/" target="_blank" rel="noopener noreferrer">JustWatch</a> / <a class="underline hover:text-white" href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer">TMDB</a>.</p>
-                        </section>
+                        </details>
                     <% } %>
 
                     <!-- Sealed Ratings & Awards Drawer (F0: data withheld from initial HTML until reveal) -->

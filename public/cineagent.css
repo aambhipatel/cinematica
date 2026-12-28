@@ -31,6 +31,7 @@
     width: min(444px, 100vw - 40px); height: min(706px, 100dvh - 40px);
     max-width: none; max-height: none; border-radius: 22px; border: 1px solid #ffffff24;
     background: var(--ca-bg); box-shadow: 0 20px 76px #000a; overflow: hidden;
+    container-type: inline-size;
 }
 #ca-panel[open] { display: flex; flex-direction: column; }
 #ca-panel::backdrop { background: #02050b70; }
@@ -40,16 +41,35 @@ body:has(#ca-panel[open]) { overflow: hidden; }
 #ca-panel button:disabled { opacity: .5; cursor: default; }
 #ca-panel button:hover:not(:disabled), #ca-panel a:hover { background-color: #ffffff10; }
 #ca-panel :is(p, h2, h3) { margin: 0; }
-#ca-panel .ca-header { display: flex; align-items: center; gap: 12px; padding: 14px 18px 14px 22px; border-bottom: 1px solid var(--ca-border); }
+#ca-panel .ca-header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding: 10px 12px 10px 18px; border-bottom: 1px solid var(--ca-border); }
+.ca-header-actions { grid-column: 3; grid-row: 1; display: flex; align-items: center; gap: 4px; }
+#ca-account { grid-column: 2; grid-row: 1; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 0 6px; font-size: 12px; }
+#ca-account[hidden] { display: none; }
+#ca-account:not([data-live="true"]) { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; }
+#ca-account button { padding-inline: 6px; white-space: nowrap; }
+#ca-status { white-space: nowrap; color: var(--ca-muted); }
+@container (max-width: 389px) {
+    #ca-account[data-live="true"] { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; }
+}
 .ca-context-chip { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 14px 6px 18px; border-bottom: 1px solid var(--ca-border); background: #fbbf2410; color: #f7dda1; font-size: 12px; }
 .ca-context-chip button { min-height: 26px; width: 26px; border-radius: 999px; color: #f7dda1; display: grid; place-items: center; }
 #ca-panel #ca-title { margin-right: auto; font-family: "Instrument Serif", Georgia, serif; font-size: 25px; font-weight: 400; letter-spacing: -.015em; }
-#ca-title span, #ca-panel #ca-create { color: var(--ca-gold); }
-#ca-account { padding: 8px 20px 12px; border-bottom: 1px solid var(--ca-border); font-size: 13px; }
-#ca-account .ca-connection { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ca-brand { position: relative; display: flex; align-items: center; gap: 2px; }
+#ca-panel #ca-info { display: grid; place-items: center; width: 32px; color: var(--ca-muted); }
+#ca-info span {
+    display: grid; place-items: center; width: 16px; height: 16px;
+    border: 1px solid currentColor; border-radius: 50%; font: 600 11px/1 system-ui, sans-serif;
+}
+#ca-panel #ca-info[aria-expanded="true"] { color: var(--ca-gold); }
+#ca-about {
+    position: absolute; z-index: 2; top: 100%; left: 0; width: min(290px, 100cqw - 36px);
+    padding: 12px 14px; border: 1px solid var(--ca-border); border-radius: 12px;
+    background: var(--ca-raised); box-shadow: 0 8px 24px #0006; font-size: 13px; line-height: 1.55;
+}
+#ca-panel #ca-create { color: var(--ca-gold); }
+#ca-account-details { padding: 8px 20px 12px; border-bottom: 1px solid var(--ca-border); font-size: 13px; }
 #ca-account #ca-login { color: var(--ca-gold); font-weight: 700; }
-#ca-account p, #ca-account a { color: var(--ca-muted); font-size: 12px; }
-#ca-account a { white-space: nowrap; text-decoration: underline; }
+#ca-account-details p { color: var(--ca-muted); font-size: 12px; }
 #ca-persistence { display: flex; gap: 8px; align-items: baseline; margin: 8px 0; cursor: pointer; }
 #ca-persistence small { display: block; margin-top: 2px; color: var(--ca-muted); font-size: 12px; }
 #ca-remember { accent-color: var(--ca-gold); }
@@ -59,7 +79,6 @@ body:has(#ca-panel[open]) { overflow: hidden; }
 
 #ca-status::before { content: '●'; margin-right: 6px; color: var(--ca-muted); }
 #ca-account[data-live="true"] #ca-status::before { color: #72d6ac; }
-#ca-panel #ca-clear { font-size: 14px; color: var(--ca-muted); padding-inline: 8px; }
 #ca-close, #ca-submit { width: 38px; display: grid; place-items: center; }
 #ca-scroll { padding: 20px; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; scrollbar-width: thin; }
 #ca-empty { min-height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }

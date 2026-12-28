@@ -342,8 +342,10 @@
 
     function controls() {
         account.inert = busy || checking;
+        const details = get('account-details');
+        details.inert = account.inert;
+        details.hidden = !local || (get('persistence').hidden && get('notice').hidden);
         get('submit').disabled = busy || checking || editing || !input.value.trim();
-        get('clear').disabled = busy || checking;
         get('create').disabled = busy || checking;
         get('create').hidden = !!state.draft || !state.watchlist;
         get('wait').hidden = !busy;
@@ -460,7 +462,29 @@
         save();
     }
 
+    const info = get('info');
+    const about = get('about');
+    function showAbout(visible) {
+        about.hidden = !visible;
+        info.setAttribute('aria-expanded', String(visible));
+    }
+    info.addEventListener('pointerenter', event => {
+        if (event.pointerType === 'mouse') showAbout(true);
+    });
+    info.parentElement.addEventListener('pointerleave', event => {
+        if (event.pointerType === 'mouse' && !info.matches(':focus-visible')) showAbout(false);
+    });
+    info.addEventListener('focus', () => {
+        if (info.matches(':focus-visible')) showAbout(true);
+    });
+    info.addEventListener('blur', () => showAbout(false));
+    info.addEventListener('click', event => showAbout(event.detail === 0 || about.hidden));
+    panel.addEventListener('pointerdown', event => {
+        if (!info.parentElement.contains(event.target)) showAbout(false);
+    });
+
     function close() {
+        showAbout(false);
         panel.close();
         get('open').setAttribute('aria-expanded', 'false');
         get('open').focus();
@@ -474,6 +498,10 @@
         if (event.key === 'Escape') {
             event.stopPropagation();
             event.preventDefault();
+            if (!about.hidden) {
+                showAbout(false);
+                return;
+            }
             close();
         }
         if (event.key !== 'Tab') return;
@@ -499,18 +527,6 @@
     });
     get('examples').querySelectorAll('button').forEach(b => b.addEventListener('click', () => chat(b.textContent)));
     get('create').addEventListener('click', () => mail('draft'));
-    get('clear').addEventListener('click', () => {
-        if (busy) return;
-        request('session/clear', {}, () => {
-            state = { turns: [], draft: null };
-            editing = false;
-            input.value = '';
-            input.style.height = '';
-            messages.replaceChildren();
-            renderDraft();
-            get('empty').hidden = false;
-        });
-    });
     state.turns.forEach(renderTurn);
     get('empty').hidden = !!state.turns.length;
     renderContextChip();
