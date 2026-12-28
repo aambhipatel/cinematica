@@ -22,10 +22,16 @@ function buildOscarBrowserIndex(oscarData) {
     // Unambiguous same-year/title IMDb ID recovery (mirrors app.js loadOscarData).
     const identity = (award, movie) => JSON.stringify([award.year, String(movie.title || '').trim().toLowerCase()]);
     const knownIds = new Map();
+    const knownTmdbIds = new Map();
     for (const award of Array.isArray(oscarData) ? oscarData : []) {
         for (const movie of Array.isArray(award?.movies) ? award.movies : []) {
-            if (!movie?.imdb_id || !movie.title) continue;
+            if (!movie?.title) continue;
             const key = identity(award, movie);
+            if (Number.isSafeInteger(movie.tmdb_id) && movie.tmdb_id > 0) {
+                if (!knownTmdbIds.has(key)) knownTmdbIds.set(key, new Set());
+                knownTmdbIds.get(key).add(movie.tmdb_id);
+            }
+            if (!movie.imdb_id) continue;
             if (!knownIds.has(key)) knownIds.set(key, new Set());
             knownIds.get(key).add(movie.imdb_id);
         }
@@ -51,13 +57,19 @@ function buildOscarBrowserIndex(oscarData) {
         if (!bucket.categories.has(category)) bucket.categories.set(category, []);
         const movies = (Array.isArray(award.movies) ? award.movies : []).map(m => {
             const candidates = m?.title ? knownIds.get(identity(award, m)) : null;
+            const tmdbCandidates = m?.title ? knownTmdbIds.get(identity(award, m)) : null;
             const imdbId = m?.imdb_id || (candidates?.size === 1 ? [...candidates][0] : null);
             const titleKey = String(m?.title || '').trim().toLowerCase();
             if (titleKey) {
                 bucket.distinctFilms.add(titleKey);
                 if (imdbId) bucket.linkedFilms.add(titleKey);
             }
-            return { title: m?.title || 'Untitled', imdbId: imdbId || null };
+            return {
+                title: m?.title || 'Untitled',
+                imdbId: imdbId || null,
+                tmdbId: Number.isSafeInteger(m?.tmdb_id) && m.tmdb_id > 0
+                    ? m.tmdb_id : tmdbCandidates?.size === 1 ? [...tmdbCandidates][0] : null
+            };
         });
         bucket.categories.get(category).push({
             won: Boolean(award.won),

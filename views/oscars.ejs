@@ -57,6 +57,22 @@
             outline: 2px solid var(--projector);
             outline-offset: 2px;
         }
+        .oscar-art {
+            flex: none;
+            width: 64px;
+            height: 96px;
+            object-fit: cover;
+            border-radius: 7px;
+            background: var(--velvet);
+        }
+        .oscar-portrait { width: 44px; height: 44px; border-radius: 50%; object-position: center 30%; }
+        .oscar-nomination { overflow-wrap: anywhere; }
+        @media (max-width: 540px) {
+            .oscar-art { width: 52px; height: 78px; }
+            .oscar-portrait { width: 38px; height: 38px; }
+            .oscar-nomination { flex-direction: column; align-items: stretch; }
+            .oscar-nomination > :last-child { align-self: flex-end; }
+        }
         .status-pill {
             display: inline-flex;
             align-items: center;
@@ -85,7 +101,7 @@
 </head>
 
 <body class="min-h-screen antialiased overflow-x-hidden">
-    <nav class="sticky top-0 z-40 bg-[#090b0e]/90 backdrop-blur-xl border-b border-[var(--rule)] px-6 py-4 flex items-center justify-between gap-4">
+    <nav class="sticky top-0 z-40 bg-[#090b0e]/90 backdrop-blur-xl border-b border-[var(--rule)] px-3 sm:px-6 py-4 flex items-center justify-between gap-2 sm:gap-4">
         <a href="/" class="oscar-link flex items-center gap-2.5 rounded-xl">
             <span class="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-600 via-amber-500 to-amber-400 flex items-center justify-center shadow-lg shadow-amber-500/20">
                 <i class="fas fa-film text-slate-950 text-sm" aria-hidden="true"></i>
@@ -94,7 +110,7 @@
                 CINE<span class="text-[var(--projector)]">MATICA</span>
             </span>
         </a>
-        <div class="flex items-center gap-3 text-xs font-semibold">
+        <div class="flex items-center gap-1 sm:gap-3 text-xs font-semibold">
             <a href="/" class="oscar-link px-3 py-2 rounded-full text-slate-300 hover:text-white transition">Home</a>
             <a href="/oscars" aria-current="page" class="oscar-link px-3 py-2 rounded-full border border-amber-500/40 text-[var(--award-gold-text)] bg-amber-500/10">Oscars</a>
         </div>
@@ -192,26 +208,39 @@
                         </h2>
                         <ul class="divide-y divide-[var(--rule)]/70">
                             <% section.entries.forEach(entry => { %>
-                                <li class="py-3 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
-                                    <div class="min-w-0 space-y-0.5">
-                                        <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                                            <% if (entry.movies && entry.movies.length) { %>
-                                                <% entry.movies.forEach((m, idx) => { %>
-                                                    <% if (idx > 0) { %><span class="text-slate-600" aria-hidden="true">·</span><% } %>
-                                                    <% if (m.imdbId && isImdbId(m.imdbId)) { %>
-                                                        <a href="/search?title=<%= encodeURIComponent(m.imdbId) %>"
-                                                            class="oscar-link text-sm font-semibold <%= entry.won ? 'text-[var(--award-gold-text)] hover:text-white' : 'text-[var(--linen)] hover:text-[var(--projector)]' %> underline-offset-4 hover:underline">
-                                                            <%= m.title %>
-                                                        </a>
-                                                    <% } else { %>
-                                                        <span class="text-sm font-semibold <%= entry.won ? 'text-[var(--award-gold-text)]' : 'text-slate-200' %>"><%= m.title %></span>
-                                                    <% } %>
-                                                <% }) %>
+                                <li class="oscar-nomination py-4 flex items-center justify-between gap-2 sm:gap-4">
+                                    <div class="min-w-0 flex items-center gap-3 sm:gap-4">
+                                        <% entry.movies.forEach(m => { if (m.poster) { %>
+                                            <img class="oscar-art" src="<%= m.poster %>" alt="" loading="lazy" decoding="async" width="64" height="96">
+                                        <% } }); %>
+                                        <div class="min-w-0 space-y-2">
+                                            <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                                                <% if (entry.movies && entry.movies.length) { %>
+                                                    <% entry.movies.forEach((m, idx) => { %>
+                                                        <% if (idx > 0) { %><span class="text-slate-600" aria-hidden="true">·</span><% } %>
+                                                        <% if (m.imdbId && isImdbId(m.imdbId)) { %>
+                                                            <a href="/search?title=<%= encodeURIComponent(m.imdbId) %>"
+                                                                class="oscar-link text-sm font-semibold <%= entry.won ? 'text-[var(--award-gold-text)] hover:text-white' : 'text-[var(--linen)] hover:text-[var(--projector)]' %> underline-offset-4 hover:underline">
+                                                                <%= m.title %>
+                                                            </a>
+                                                        <% } else { %>
+                                                            <span class="text-sm font-semibold <%= entry.won ? 'text-[var(--award-gold-text)]' : 'text-slate-200' %>"><%= m.title %></span>
+                                                        <% } %>
+                                                    <% }) %>
+                                                <% } %>
+                                            </div>
+                                            <% if (entry.nominees && entry.nominees.length) { %>
+                                                <p class="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                                                    <% entry.nominees.forEach((person, idx) => { %>
+                                                        <% if (idx) { %><span aria-hidden="true">·</span><% } %>
+                                                        <% if (person.headshot) { %>
+                                                            <img class="oscar-art oscar-portrait" src="<%= person.headshot %>" alt="" loading="lazy" decoding="async" width="44" height="44">
+                                                        <% } %>
+                                                        <span><%= person.name %></span>
+                                                    <% }); %>
+                                                </p>
                                             <% } %>
                                         </div>
-                                        <% if (entry.nominees && entry.nominees.length) { %>
-                                            <p class="text-xs text-slate-400"><%= entry.nominees.join(' · ') %></p>
-                                        <% } %>
                                     </div>
                                     <span class="shrink-0 text-xs font-semibold tabular-nums <%= entry.won ? 'text-[var(--projector)]' : 'text-slate-400' %>">
                                         <% if (entry.won) { %>

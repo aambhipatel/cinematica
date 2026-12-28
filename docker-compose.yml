@@ -19,6 +19,8 @@ services:
     depends_on:
       agent:
         condition: service_started
+    volumes:
+      - oscar-images:/app/.oscar-cache
     networks:
       - default
       - agent-internal
@@ -49,6 +51,7 @@ services:
 
 volumes:
   sample-data:
+  oscar-images:
 
 networks:
   agent-internal:

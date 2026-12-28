@@ -13,6 +13,7 @@ const { createAggregation, searchKey, contextKey, validId, formatWatchTime, expa
 const { createResultsSearch, validateSearch, exactId, detailKey, safeResultsURL } = require('./search-results');
 const { isImdbId, safeJsonForScript } = require('./validators');
 const { buildOscarBrowserIndex, getCeremonyView } = require('./oscars-browser');
+const { cacheFile, readCache, importImages, withImages } = require('./oscar-images');
 
 // --- Production Structured Logger ---
 const logger = pino({
@@ -59,6 +60,9 @@ const resultsSearch = createResultsSearch({ httpClient, cache: searchCache, logg
 let oscarData = [];
 let oscarIndex = new Map();
 let oscarBrowserIndex = buildOscarBrowserIndex([]);
+let oscarImages = new Map();
+const imageImport = new AbortController();
+let imageTask;
 
 // --- In-Memory IMDb Top 100 Dataset for Spotlight Shuffle ---
 let imdbTop100 = [];
@@ -385,7 +389,7 @@ app.get('/oscars/:ceremony', oscarsLimiter, (req, res) => {
     if (!view) return res.status(404).send('Oscar ceremony not found.');
     req.log.info({ ceremony: ceremonyNumber, status, hasCategory: Boolean(category), event: 'oscars_browse' }, 'Oscar archive browsed');
     return res.render('oscars', {
-        ...view,
+        ...withImages(view, oscarImages),
         ceremonies: oscarBrowserIndex.ceremonies.map(num => {
             const b = oscarBrowserIndex.byCeremony.get(num);
             return { number: num, label: b.label, ceremonyYear: b.ceremonyYear, rawYear: b.rawYear };
@@ -559,6 +563,16 @@ let server;
 
 async function bootstrap() {
     await loadOscarData();
+    if (process.env.NODE_ENV !== 'test') {
+        try {
+            oscarImages = await readCache(cacheFile);
+            imageTask = importImages(oscarBrowserIndex, oscarImages, {
+                client: httpClient, apiKey: TMDB_KEY, logger, signal: imageImport.signal
+            }).catch(() => logger.warn('Oscar image import unavailable'));
+        } catch {
+            logger.warn('Oscar image cache unavailable');
+        }
+    }
     server = app.listen(PORT, () => {
         logger.info({ port: PORT, env: process.env.NODE_ENV || 'development' }, 'Cinematica HTTP server operational');
     });
@@ -568,7 +582,9 @@ async function bootstrap() {
 function handleShutdown(signal) {
     logger.info({ signal }, 'Received termination signal. Starting graceful shutdown...');
     if (server) {
-        server.close(() => {
+        imageImport.abort();
+        server.close(async () => {
+            await imageTask;
             logger.info('All active HTTP connections closed. Process terminating cleanly.');
             process.exit(0);
         });

@@ -3,6 +3,10 @@
     const ceremonySelect = document.getElementById('oscarCeremonySelect');
     const categorySelect = document.getElementById('oscarCategorySelect');
     const form = document.getElementById('oscarFilterForm');
+    for (const image of document.querySelectorAll('img.oscar-art')) {
+        image.addEventListener('error', () => image.remove(), { once: true });
+        if (image.complete && !image.naturalWidth) image.remove();
+    }
 
     function buildUrl(ceremony) {
         const params = new URLSearchParams(window.location.search);

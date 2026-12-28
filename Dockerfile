@@ -19,7 +19,8 @@ COPY --chown=node:node app.js ./
 COPY --chown=node:node agent-proxy.js ./
 COPY --chown=node:node aggregation.js ./
 COPY --chown=node:node search-results.js ./
-COPY --chown=node:node validators.js oscars-browser.js ./
+COPY --chown=node:node validators.js oscars-browser.js oscar-images.js ./
+RUN mkdir -p /app/.oscar-cache
 COPY --chown=node:node imdb-top-100.json ./
 COPY --chown=node:node oscar-nominations.json ./
 COPY --chown=node:node views ./views
