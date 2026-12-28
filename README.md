@@ -1,6 +1,6 @@
 # Cinematica
 
-**Version 2.4.0** · [Release notes](#240)
+**Version 2.5.0** · [Release notes](#250)
 
 A lightweight movie and TV lookup app that hides ratings by default. They stay hidden until you choose to reveal them, so you can learn about a title before seeing what others think.
 
@@ -58,7 +58,7 @@ For full architecture, Docker Compose, environment variables, and CLI details, s
 
 ## Changelog
 
-### Unreleased
+### 2.5.0
 
 - The Oscars archive shows film posters and acting nominees' headshots when available. With a TMDB key, the server imports image URLs in the background, newest ceremony first, at up to two calls per second. Reload to see newly cached images. The Git-ignored `.oscar-cache/images.json` survives restarts, and Docker Compose uses the `oscar-images` volume.
 - Enlarged Oscar artwork and adjusted the layout for narrow screens. Nominations for the same film can share a TMDB ID when the title and eligibility year identify it uniquely.
