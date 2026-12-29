@@ -1,6 +1,6 @@
 # Cinematica
 
-**Version 2.5.0** · [Release notes](#250)
+**Version 2.6.0** · [Release notes](#260)
 
 A lightweight movie and TV lookup app that hides ratings by default. They stay hidden until you choose to reveal them, so you can learn about a title before seeing what others think.
 
@@ -57,6 +57,14 @@ Many movie sites lead with a score, which shapes your opinion before you've read
 For full architecture, Docker Compose, environment variables, and CLI details, see [Matinée assistant](#matinée-assistant) below.
 
 ## Changelog
+
+### 2.6.0
+
+- Redesigned the TV show **Episodes & Seasons** header and ratings view. Replaced the old dropdown, Previous/Next buttons, season average box, and bar chart with equal-width season buttons (`1–6` in a single row, `7–16` in an equal-column grid with short `S1`/`S2` labels and full accessible names, `17+` as a full-width dropdown), a divider header, and a bordered **Show ratings** switch.
+- When **Show ratings** is off, only a short notice appears and no episode or previous-season rating data is fetched.
+- When **Show ratings** is on, four stat cards show **Season average**, **Lowest rated**, **Highest rated** (handling ties), and **vs Season N-1** (signed difference using the same rating source, falling back to **Premiere to finale**, **First to latest** while airing, or omitted when fewer than two episodes are rated).
+- Added the **Episodes at a glance** heatmap with five labeled score bands (**Weak**, **Fair**, **Good**, **Great**, **Excellent**), a matching legend, and neutral **Not rated** / **Upcoming** tiles excluded from stats. Clicking a tile scrolls to and opens its episode row (respecting reduced-motion preferences).
+- Moved TV series pages onto a viewport-locked 3-column horizontal layout on desktop (`xl+`): poster rail on the left, title/plot/**Where to Watch**/**Ratings & awards** with **Cast & Crew** and **Specifications** tabs in the center, and **Episodes & Seasons** in a dedicated scrollable column on the right. Movie pages stay on the classic scrolling 2-column layout.
 
 ### 2.5.0
 

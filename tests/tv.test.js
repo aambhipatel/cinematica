@@ -1,4 +1,5 @@
 const request = require('supertest');
+const { JSDOM } = require('jsdom');
 const { LRUCache } = require('lru-cache');
 const { app, searchCache, searchKey, httpClient, aggregation, episodeLimiter } = require('../app');
 const { createAggregation, aggregateMetric, parseEmmys, computeTVStats, formatWatchTime, money, contextKey, seasonKey, HOUR, PARTIAL_TTL, mapLimit } = require('../aggregation');
@@ -95,11 +96,13 @@ describe('Provider selection, failure isolation and shared season data', () => {
             throw new Error('Unexpected route');
         });
         const warmed = await api.getSeason(baseMovie.imdbID, 1, c);
-        expect(warmed.episodes[0]).toMatchObject({ runtime: 43, plot: 'A pilot', rating: 8, ratingSource: 'TMDB', image: 'https://image.tmdb.org/t/p/w300/still.jpg' });
+        expect(warmed.episodes[0]).toMatchObject({ runtime: 43, plot: 'A pilot', image: 'https://image.tmdb.org/t/p/w300/still.jpg' });
+        expect(warmed.episodes[0]).not.toHaveProperty('rating');
+        expect(client.get).toHaveBeenCalledTimes(2);
         const upgraded = await api.getSeason(baseMovie.imdbID, 1, c, { enrich: true });
         expect(upgraded.episodes[0].ratingSource).toBe('IMDb via OMDb'); expect(upgraded.episodes[0].rating).toBe(9.2);
-        expect(client.get).toHaveBeenCalledTimes(3);
-        await api.getSeason(baseMovie.imdbID, 1, c, { enrich: true }); expect(client.get).toHaveBeenCalledTimes(3);
+        expect(client.get).toHaveBeenCalledTimes(5);
+        await api.getSeason(baseMovie.imdbID, 1, c, { enrich: true }); expect(client.get).toHaveBeenCalledTimes(5);
         expect(cache.get(seasonKey(baseMovie.imdbID, 1)).episodes[0].runtime).toBe(43);
     });
     test('TMDB outage degrades to TVMaze metadata, cast, posters and episode runtimes', async () => {
@@ -211,7 +214,9 @@ describe('TV/movie rendering and field removal', () => {
         const html = await render({ ...baseMovie, Runtime: '120 min', BoxOffice: '$1,000', TV: { seasons: [], averageRuntime: { value: 42, source: 'TMDB' }, watchTime: { value: 3260, approximate: true, source: 'TMDB', episodes: 80, seasons: 3 } }, Emmys: parseEmmys('Won 12 Primetime Emmys.') });
         expect(html).toContain('Avg. episode runtime: ~42 min / episode'); expect(html).toContain('Total watch time'); expect(html).toContain('~2 days 6 hrs 20 min');
         expect(html).not.toContain('>Box Office<'); expect(html).not.toContain('2 hrs'); expect(html).not.toContain('Won 12 Primetime Emmys');
-        expect(html.indexOf('id="btn-castTab"')).toBeLessThan(html.indexOf('id="btn-episodesTab"')); expect(html.indexOf('id="btn-episodesTab"')).toBeLessThan(html.indexOf('id="btn-metaTab"'));
+        expect(html.indexOf('id="toggleRatingsBtn"')).toBeLessThan(html.indexOf('id="btn-castTab"'));
+        expect(html.indexOf('id="btn-castTab"')).toBeLessThan(html.indexOf('id="btn-metaTab"'));
+        expect(html.indexOf('id="btn-metaTab"')).toBeLessThan(html.indexOf('id="episodesTab"'));
     });
     test('series with unavailable metrics omits fields and gray award placeholders', async () => {
         const html = await render({ ...baseMovie, TV: { seasons: [], averageRuntime: { value: null }, watchTime: { value: null } } });
@@ -344,12 +349,197 @@ describe('Season routes and cache limits', () => {
             }
         }
         const ctx = await api.resolveTitle(movie.imdbID, undefined, movie);
-        const season = await api.getSeason(movie.imdbID, 1, ctx);
+        const season = await api.getSeason(movie.imdbID, 1, ctx, { enrich: true });
         for (const ep of season.episodes) {
             if (ep.rating != null) {
                 expect(typeof ep.ratingSource).toBe('string');
                 expect(ep.ratingSource.trim().length).toBeGreaterThan(0);
             }
+        }
+    });
+    test('a season with six IMDb scores and two TMDB scores exposes only the six IMDb scores', async () => {
+        for (const key of ['127.0.0.1', '::ffff:127.0.0.1', '::1', '::/56']) episodeLimiter.resetKey(key);
+        const original = process.env.TMDB_API_KEY;
+        process.env.TMDB_API_KEY = 'test-tmdb';
+        try {
+            const id = baseMovie.imdbID;
+            searchCache.set(contextKey(id), context({ tmdbId: 7, seasons: [{ number: 1, episodeCount: 8 }] }));
+            httpClient.get.mockImplementation(async url => {
+                if (url.includes('/season/1')) return { data: { episodes: Array.from({ length: 8 }, (_, i) => ({
+                    episode_number: i + 1, name: 'Episode ' + (i + 1), vote_count: 100, vote_average: 9.8,
+                    air_date: i === 7 ? '2026-09-20' : '2026-08-02'
+                })) } };
+                return { data: { Episodes: Array.from({ length: 6 }, (_, i) => ({
+                    Episode: String(i + 1), imdbRating: '8.0'
+                })) } };
+            });
+            const route = '/api/title/' + id + '/seasons/1';
+            const plain = await request(app).get(route);
+            expect(plain.body.episodes).toHaveLength(8);
+            expect(plain.body.episodes[0]).not.toHaveProperty('rating');
+            expect(httpClient.get).toHaveBeenCalledTimes(1);
+            const rated = await request(app).get(route + '?ratings=1');
+            expect(rated.body.episodes.map(ep => ep.rating)).toEqual([8, 8, 8, 8, 8, 8, null, null]);
+            expect(rated.body.episodes.map(ep => ep.ratingSource)).toEqual([
+                ...Array(6).fill('IMDb via OMDb'), null, null
+            ]);
+            expect((await request(app).get(route)).body).toEqual(plain.body);
+            expect(httpClient.get).toHaveBeenCalledTimes(3);
+
+            // Run the actual guide against the same HTTP contract as the browser.
+            const movie = { ...baseMovie, TV: { seasons: [{ number: 1, episodeCount: 8 }],
+                averageRuntime: { value: null }, watchTime: { value: null } } };
+            searchCache.set(searchKey(movie.Title), movie);
+            const html = (await request(app).get('/search').query({ title: movie.Title })).text;
+            const { window } = new JSDOM(html, { runScripts: 'outside-only' });
+            try {
+                const { document } = window;
+                const guide = document.getElementById('episodesTab');
+                const toggle = document.getElementById('guideShowRatings');
+                const ready = () => new Promise(resolve => setImmediate(resolve));
+                window.fetch = jest.fn(async url => ({ ok: true, json: async () => url.includes('ratings=1') ? rated.body : plain.body }));
+                const script = [...document.scripts].find(node => node.textContent.includes('function initEpisodeGuide'));
+                const source = script.textContent;
+                window.eval(source.slice(source.indexOf('let guideInitialized'), source.indexOf('/* Submitted searches')));
+                await ready();
+                await window.initEpisodeGuide();
+                expect(toggle.checked).toBe(false);
+                expect(window.fetch.mock.calls[0][0]).toBe(route);
+                expect(guide.querySelector('.episode-rating-badge, .season-stats, .season-heatmap')).toBeNull();
+                expect(guide.querySelector('.ratings-note').textContent).toContain("Ratings are hidden. Turn on 'Show ratings'");
+                toggle.click();
+                await ready();
+                expect(window.fetch.mock.calls[1][0]).toBe(route + '?ratings=1');
+                const stats = guide.querySelectorAll('.season-stat');
+                expect(stats).toHaveLength(4);
+                expect(stats[0].textContent).toContain('6 of 8 rated');
+                expect(guide.querySelector('.heat-source').textContent).toBe('IMDb via OMDb, out of 10');
+                expect(guide.querySelectorAll('.episode-preview .episode-rating-badge')).toHaveLength(6);
+                expect(guide.querySelectorAll('.episode-rating-unavailable')).toHaveLength(2);
+                const tiles = guide.querySelectorAll('.heat-tile');
+                expect(tiles).toHaveLength(8);
+                expect(tiles[0].dataset.band).toBe('Great');
+                expect(tiles[6].dataset.band).toBeUndefined();
+                expect(tiles[6].textContent).toContain('Not rated');
+                expect(tiles[7].dataset.band).toBeUndefined();
+                expect(guide.textContent).not.toContain('9.8');
+                const target = guide.querySelector('#guide-ep-6 summary');
+                tiles[5].click();
+                expect(document.activeElement).toBe(target);
+                expect(target.parentElement.open).toBe(true);
+                toggle.click();
+                expect(guide.querySelector('.episode-rating-badge, .season-stats, .season-heatmap')).toBeNull();
+                expect(guide.querySelector('.ratings-note')).not.toBeNull();
+                expect(window.fetch).toHaveBeenCalledTimes(2);
+            } finally {
+                window.close();
+            }
+        } finally {
+            process.env.TMDB_API_KEY = original;
+        }
+    });
+    test('season view redesign: band boundaries, ties, unrated/upcoming, card 4 fallbacks, and button layouts', async () => {
+        const movie = { ...baseMovie, TV: { seasons: [{ number: 1, episodeCount: 8 }],
+            averageRuntime: { value: null }, watchTime: { value: null } } };
+        searchCache.set(searchKey(movie.Title), movie);
+        const html = (await request(app).get('/search').query({ title: movie.Title })).text;
+        const { window } = new JSDOM(html, { runScripts: 'outside-only' });
+        try {
+            const { document } = window;
+            const script = [...document.scripts].find(node => node.textContent.includes('function initEpisodeGuide'));
+            const source = script.textContent;
+            window.eval(source.slice(source.indexOf('let guideInitialized'), source.indexOf('/* Submitted searches')));
+
+            // 1. Exact rating band boundaries (displayed to one decimal)
+            expect(window.ratingBand(5.9).name).toBe('Weak');
+            expect(window.ratingBand(5.94).name).toBe('Weak');
+            expect(window.ratingBand(5.95).name).toBe('Fair');
+            expect(window.ratingBand(6.0).name).toBe('Fair');
+            expect(window.ratingBand(6.9).name).toBe('Fair');
+            expect(window.ratingBand(7.0).name).toBe('Good');
+            expect(window.ratingBand(7.9).name).toBe('Good');
+            expect(window.ratingBand(8.0).name).toBe('Great');
+            expect(window.ratingBand(8.9).name).toBe('Great');
+            expect(window.ratingBand(9.0).name).toBe('Excellent');
+
+            // 2. Season button layouts at 1, 6, 7, 16, and 17 seasons (Specials counted last)
+            const makeSeasons = n => Array.from({ length: n }, (_, i) => ({ number: i + 1, episodeCount: 8 }));
+            const controls = document.getElementById('seasonControls');
+            for (const count of [1, 6, 7, 16, 17]) {
+                window.fetch = jest.fn(async url => ({
+                    ok: true,
+                    json: async () => url.endsWith('/seasons') ? { seasons: makeSeasons(count) } : { episodes: [] }
+                }));
+                await window.initEpisodeGuide(true);
+                if (count <= 6) {
+                    expect(controls.dataset.layout).toBe('row');
+                    expect(controls.querySelectorAll('.season-choice')).toHaveLength(count);
+                    expect(controls.querySelector('.season-choice').textContent).toBe('Season 1');
+                } else if (count <= 16) {
+                    expect(controls.dataset.layout).toBe('grid');
+                    expect(controls.querySelectorAll('.season-choice')).toHaveLength(count);
+                    expect(controls.querySelector('.season-choice').textContent).toBe('S1');
+                    expect(controls.querySelector('.season-choice').getAttribute('aria-label')).toBe('Season 1');
+                } else {
+                    expect(controls.dataset.layout).toBe('select');
+                    expect(controls.querySelector('select#seasonSelect')).not.toBeNull();
+                    expect(controls.querySelectorAll('option')).toHaveLength(count);
+                }
+            }
+
+            // 3. Ties, unrated, and upcoming episodes excluded from all stats
+            const epsTied = [
+                { number: 1, title: 'A', airDate: '2023-01-01', rating: 7.0, ratingSource: 'IMDb via OMDb' },
+                { number: 2, title: 'B', airDate: '2023-01-08', rating: 7.0, ratingSource: 'IMDb via OMDb' },
+                { number: 3, title: 'C', airDate: '2023-01-15', rating: 9.0, ratingSource: 'IMDb via OMDb' },
+                { number: 4, title: 'D', airDate: '2023-01-22', rating: 9.0, ratingSource: 'IMDb via OMDb' },
+                { number: 5, title: 'E', airDate: '2023-01-29', rating: null, ratingSource: null },
+                { number: 6, title: 'F', airDate: '2099-01-01', rating: 10.0, ratingSource: 'IMDb via OMDb' }
+            ];
+            window.renderSeasonInsights(1, epsTied, null);
+            const cards = [...document.querySelectorAll('#seasonInsights .season-stat')];
+            expect(cards).toHaveLength(4);
+            expect(cards[0].textContent).toContain('8.0');
+            expect(cards[0].textContent).toContain('4 of 6 rated');
+            expect(cards[1].textContent).toContain('7.0');
+            expect(cards[1].textContent).toContain('2 episodes tied');
+            expect(cards[2].textContent).toContain('9.0');
+            expect(cards[2].textContent).toContain('2 episodes tied');
+            expect(cards[3].textContent).toContain('First to latest');
+            expect(cards[3].textContent).toContain('+2.0');
+            const tiles = [...document.querySelectorAll('.heat-tile')];
+            expect(tiles[4].textContent).toContain('Not rated');
+            expect(tiles[5].textContent).toContain('Upcoming');
+            expect(tiles[5].dataset.band).toBeUndefined();
+
+            // 4. vs Season N-1 comparison (same source) vs fallback (different source)
+            window.fetch = jest.fn(async url => ({
+                ok: true,
+                json: async () => url.endsWith('/seasons') ? { seasons: [{ number: 1, episodeCount: 2 }, { number: 2, episodeCount: 2 }] } : { episodes: [] }
+            }));
+            await window.initEpisodeGuide(true);
+            const s2 = [
+                { number: 1, title: 'S2E1', airDate: '2024-01-01', rating: 8.0, ratingSource: 'IMDb via OMDb' },
+                { number: 2, title: 'S2E2', airDate: '2024-01-08', rating: 8.0, ratingSource: 'IMDb via OMDb' }
+            ];
+            const s1Same = { episodes: [
+                { number: 1, title: 'S1E1', airDate: '2023-01-01', rating: 7.8, ratingSource: 'IMDb via OMDb' },
+                { number: 2, title: 'S1E2', airDate: '2023-01-08', rating: 7.8, ratingSource: 'IMDb via OMDb' }
+            ] };
+            window.renderSeasonInsights(2, s2, s1Same);
+            expect(document.querySelector('[data-stat-compare="season"]').textContent).toContain('vs Season 1');
+            expect(document.querySelector('[data-stat-compare="season"]').textContent).toContain('+0.2');
+            expect(document.querySelector('[data-stat-compare="season"]').textContent).toContain('7.8 → 8.0');
+
+            const s1Diff = { episodes: [{ number: 1, title: 'S1E1', airDate: '2023-01-01', rating: 7.8, ratingSource: 'TVMaze' }] };
+            window.renderSeasonInsights(2, s2, s1Diff);
+            expect(document.querySelector('[data-stat-compare="arc"]').textContent).toContain('Premiere to finale');
+
+            // 5. Fewer than 2 rated episodes omits card 4
+            window.renderSeasonInsights(2, [s2[0]], s1Same);
+            expect(document.querySelectorAll('#seasonInsights .season-stat')).toHaveLength(3);
+        } finally {
+            window.close();
         }
     });
     test('F0: default season route strips ratings; ?ratings=1 returns them and enforces TMDB vote_count >= 5', async () => {
@@ -359,7 +549,7 @@ describe('Season routes and cache limits', () => {
             number: 1,
             episodes: [{ ...episode(1, 42), rating: 8.5, ratingSource: 'TMDB' }],
             partial: false,
-            omdbChecked: true
+            omdbChecked: true, ratingsLoaded: true
         });
         const defRes = await request(app).get(`/api/title/${baseMovie.imdbID}/seasons/1`);
         expect(defRes.status).toBe(200);

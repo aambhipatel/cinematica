@@ -206,24 +206,151 @@
         .award-film-chip .award-film-label { font-size: 12px; font-weight: 500; }
 
         /* Episode guide: quiet season navigation and spoiler-conscious episode rows. */
-        .episode-guide-header { margin-bottom: 24px; }
-        .episode-guide-header h4 { color: #fff; font-size: 22px; font-weight: 700; line-height: 1.3; }
-        .episode-guide-header p { color: #b3bbc8; font-size: 13px; line-height: 1.6; margin-top: 8px; }
-        .guide-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 16px; padding-bottom: 24px; border-bottom: 1px solid rgba(255,255,255,.08); }
-        #seasonControls { flex: 1 1 240px; min-width: 0; }
-        .guide-season-label { display: block; color: #cbd5e1; font-size: 12px; font-weight: 600; margin-bottom: 8px; }
-        .guide-season-navigation { display: flex; align-items: center; gap: 8px; }
+        #episodesTab {
+            --season-active: #2d2619;
+            --season-active-border: #6e5a2c;
+            --season-active-text: #f0c75e;
+            --season-border: #3a3d48;
+            --season-muted: #a7abb8;
+            --weak: #ee8a3c;
+            --fair: #f4cc4d;
+            --good: #bfe391;
+            --great: #63b96c;
+            --excellent: #1f6f3d;
+            --weak-ink: #161008;
+            --fair-ink: #161408;
+            --good-ink: #101708;
+            --great-ink: #08150a;
+            --excellent-ink: #ffffff;
+        }
+        #seasonControls { display: grid; gap: 8px; grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr)); }
+        .season-choice {
+            height: 44px;
+            background: transparent;
+            border: 1px solid var(--season-border);
+            border-radius: 9px;
+            color: var(--season-muted);
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .season-choice:hover { color: var(--linen); border-color: var(--season-muted); }
+        .season-choice[aria-pressed="true"] {
+            background: var(--season-active);
+            color: var(--season-active-text);
+            border-color: var(--season-active-border);
+        }
+        .season-choice[aria-pressed="true"]::after {
+            content: '';
+            display: block;
+            margin: 3px auto 0;
+            width: 16px;
+            height: 2px;
+            background: currentColor;
+        }
         .guide-season-select { flex: 1; min-width: 0; width: 100%; height: 44px; padding: 0 12px; background: #181c23; border: 1px solid #39404b; border-radius: 10px; color: #fff; font: inherit; font-size: 13px; color-scheme: dark; }
         .guide-button { min-height: 44px; padding: 10px 14px; border: 1px solid #39404b; border-radius: 10px; color: #e2e8f0; background: #181c23; font-size: 12px; font-weight: 600; cursor: pointer; }
         .guide-button:hover:not(:disabled) { border-color: #fbbf24; color: #fbbf24; }
         .guide-button:disabled { opacity: .4; cursor: default; }
-        .guide-toggle { display: flex; align-items: center; gap: 9px; min-height: 44px; color: #cbd5e1; font-size: 12px; cursor: pointer; }
-        .guide-toggle input { width: 16px; height: 16px; accent-color: #fbbf24; color-scheme: dark; }
-        .guide-button:focus-visible, .guide-season-select:focus-visible, .guide-toggle input:focus-visible, .episode-preview:focus-visible { outline: 2px solid #fbbf24; outline-offset: 4px; }
-        .guide-overview { margin: 26px 0 18px; }
-        .guide-overview h5 { font-size: 24px; font-weight: 700; color: #fff; line-height: 1.3; }
-        .guide-season-meta { margin-top: 8px; font-size: 12px; line-height: 1.7; color: #b3bbc8; }
-        .guide-overview .episode-score { margin-top: 6px; }
+        .guide-overview {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            border-top: 1px solid var(--rule);
+            margin: 28px 0;
+            padding-top: 28px;
+        }
+        .guide-overview[hidden] { display: none; }
+        .guide-overview h5 { font-size: 28px; font-weight: 700; color: var(--linen); line-height: 1.25; }
+        .guide-season-meta { margin-top: 6px; font-size: 13px; line-height: 1.6; color: var(--season-muted); }
+        .guide-toggle {
+            display: flex;
+            flex-shrink: 0;
+            align-items: center;
+            gap: 10px;
+            height: 48px;
+            padding: 0 14px;
+            border: 1px solid var(--season-muted);
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--linen);
+            cursor: pointer;
+        }
+        .guide-toggle input {
+            appearance: none;
+            width: 36px;
+            height: 22px;
+            border-radius: 20px;
+            padding: 3px;
+            background: var(--season-muted);
+            cursor: pointer;
+        }
+        .guide-toggle input::before {
+            content: '';
+            display: block;
+            width: 16px;
+            height: 16px;
+            background: var(--screen-black);
+            border-radius: 50%;
+        }
+        .guide-toggle input:checked { background: var(--season-active-text); }
+        .guide-toggle input:checked::before { transform: translateX(14px); }
+        .guide-button:focus-visible, .guide-season-select:focus-visible, .guide-toggle input:focus-visible,
+        .episode-preview:focus-visible, .season-choice:focus-visible, .heat-tile:focus-visible {
+            outline: 2px solid var(--projector);
+            outline-offset: 3px;
+        }
+        #seasonInsights { margin-bottom: 28px; }
+        #seasonInsights:empty { display: none; }
+        .ratings-note, .stat-detail, .heat-source, .heat-legend { color: var(--season-muted); font-size: 13px; line-height: 1.6; }
+        .season-stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+        .season-stat {
+            padding: 16px 14px;
+            background: var(--velvet);
+            border: 1px solid var(--rule);
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            overflow-wrap: anywhere;
+        }
+        .stat-label { font-size: 13px; font-weight: 600; color: var(--linen); }
+        .stat-value { font-size: 28px; line-height: 1.25; color: var(--linen); font-weight: 700; font-variant-numeric: tabular-nums; margin-top: auto; }
+        .stat-detail { font-size: 12px; }
+        .stat-value.up { color: var(--good); }
+        .stat-value.down { color: var(--weak); }
+        .heat-heading { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin: 28px 0 14px; }
+        .heat-heading h6 { font-size: 17px; font-weight: 700; color: var(--linen); }
+        .heat-source { font-size: 12px; }
+        .season-heatmap { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: 8px; }
+        .heat-tile, .heat-key::before { background: var(--band, transparent); }
+        .heat-tile {
+            height: 100px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            color: var(--ink, var(--season-muted));
+            font-size: 12px;
+            font-weight: 600;
+            border-radius: 9px;
+            cursor: pointer;
+            overflow-wrap: anywhere;
+        }
+        .heat-tile:not([data-band]) { border: 1px solid var(--season-border); }
+        .heat-tile:hover { box-shadow: inset 0 0 0 2px currentColor; }
+        .heat-tile strong { font-size: 23px; font-variant-numeric: tabular-nums; line-height: 1.25; }
+        [data-band="Weak"] { --band: var(--weak); --ink: var(--weak-ink); }
+        [data-band="Fair"] { --band: var(--fair); --ink: var(--fair-ink); }
+        [data-band="Good"] { --band: var(--good); --ink: var(--good-ink); }
+        [data-band="Great"] { --band: var(--great); --ink: var(--great-ink); }
+        [data-band="Excellent"] { --band: var(--excellent); --ink: var(--excellent-ink); }
+        .heat-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 14px; font-size: 12px; }
+        .heat-key { display: inline-flex; gap: 6px; align-items: center; }
+        .heat-key::before { content: ''; width: 11px; height: 11px; border-radius: 3px; }
         .guide-state { padding: 28px 0; }
         .guide-state h6 { font-size: 15px; color: #f1f5f9; font-weight: 600; }
         .guide-state p { font-size: 13px; line-height: 1.7; color: #b3bbc8; margin-top: 8px; max-width: 52ch; }
@@ -260,10 +387,19 @@
         .guide-skeleton-image { width: 96px; height: 60px; flex-shrink: 0; background: #212630; border-radius: 8px; }
         .guide-skeleton-copy { flex: 1; height: 44px; margin-top: 6px; background: #212630; border-radius: 6px; opacity: .65; }
         @media (max-width: 560px) {
-            .guide-toolbar { gap: 10px; }
-            #seasonControls { flex-basis: 100%; }
-            .guide-toggle { min-height: 36px; }
-            .guide-season-navigation { gap: 6px; }
+            #seasonControls[data-layout="grid"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+            #seasonControls[data-layout="row"] { grid-template-columns: repeat(var(--mobile-columns), minmax(0, 1fr)); }
+            .season-choice { font-size: 12px; }
+            .guide-overview { gap: 8px; }
+            .guide-toggle { gap: 6px; padding: 0 9px; font-size: 12px; }
+            .guide-season-meta { font-size: 12px; }
+            .season-stats { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .season-stat { padding: 12px; }
+            .season-stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
+            .season-heatmap { grid-template-columns: repeat(var(--mobile-columns), minmax(0, 1fr)); }
+            .heat-tile { font-size: 11px; }
+            .heat-tile strong { font-size: 20px; }
+            .heat-legend { gap: 6px 12px; }
             .guide-button { padding: 10px; }
             .episode-preview { grid-template-columns: 20px minmax(0,1fr) 16px; gap: 10px; padding: 18px 0; }
             .episode-still { display: none; }
@@ -313,10 +449,6 @@
         .episode-rating-fallback { color: #cbd5e1; font-size: 12px; font-weight: 600; }
         .episode-rating-fallback[hidden] { display: none; }
         .episode-rating-unavailable { color: #9aa5b4; font-size: 12px; padding: 9px 0; }
-        .guide-overview .guide-season-score { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
-        #episodesTab .guide-season-score:empty { display: none; }
-        .guide-average-title { display: block; color: var(--linen); font-size: 12px; font-weight: 600; }
-        .guide-average-description { display: block; color: #9aa5b4; font-size: 12px; line-height: 1.5; margin-top: 3px; }
         @media (max-width: 560px) {
             #episodesTab.guide-ratings-visible .episode-preview { grid-template-columns: 20px minmax(0,1fr) 16px; }
             .episode-preview > .episode-score { grid-column: 2; grid-row: 2; justify-self: start; }
@@ -324,16 +456,6 @@
         }
 
         .review-metrics-panel #toggleRatingsBtn:focus-visible { outline: 2px solid var(--projector); outline-offset: -3px; }
-
-        /* F0/F5 single-season 0-10 episode rating bar strip */
-        .episode-bar-strip { margin: 16px 0 6px; padding: 14px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
-        .episode-bar-strip-header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; margin-bottom: 10px; font-size: 12px; color: #9aa5b4; }
-        .episode-bar-grid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(18px, 1fr); gap: 6px; align-items: end; height: 84px; padding-bottom: 4px; }
-        .episode-bar-btn { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 100%; background: transparent; border: 0; padding: 0; cursor: pointer; color: #9aa5b4; font-size: 10px; font-variant-numeric: tabular-nums; }
-        .episode-bar-track { width: 100%; max-width: 24px; height: 64px; border-radius: 4px; background: rgba(255,255,255,0.06); display: flex; align-items: flex-end; overflow: hidden; }
-        .episode-bar-fill { display: block; width: 100%; background: var(--projector); border-radius: 4px 4px 0 0; }
-        .episode-bar-btn:hover .episode-bar-fill { filter: brightness(1.15); }
-        .episode-bar-btn:focus-visible { outline: 2px solid var(--projector); outline-offset: 2px; border-radius: 4px; }
 
         /* Tabbed History / Watchlist drawer tabs */
         .drawer-tab { flex: 1; padding: 10px 12px; font-size: 12px; font-weight: 600; color: #9aa5b4; border-bottom: 2px solid transparent; cursor: pointer; transition: color 180ms ease-out, border-color 180ms ease-out; }
@@ -618,7 +740,7 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
    const budget = field('budget', movie && movie.Budget, 'TMDB');
    const studio = field('studio', movie && (movie.Studio || movie.Production));
 %>
-<body class="bg-[#0b0d10] text-slate-100 min-h-screen font-sans antialiased overflow-x-hidden">
+<body class="bg-[#0b0d10] text-slate-100 min-h-screen font-sans antialiased overflow-x-hidden flex flex-col <%= isSeries ? 'xl:h-dvh xl:overflow-hidden' : '' %>">
 
     <!-- Cinematic Ambient Background Glow elements (Subtle 35mm projection warmth) -->
     <div class="fixed inset-0 -z-50 overflow-hidden pointer-events-none">
@@ -634,7 +756,7 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
     <% } %>
 
     <!-- Navigation Header -->
-    <nav class="sticky top-0 z-40 glass border-b border-white/5 px-6 py-4 flex items-center justify-between">
+    <nav class="sticky top-0 z-40 shrink-0 glass border-b border-white/5 px-6 <%= isSeries ? 'py-3' : 'py-4' %> flex items-center justify-between">
         <a href="/" class="flex items-center gap-2.5 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 focus-visible:ring-offset-brand-950 rounded-xl">
             <span class="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-600 via-amber-500 to-amber-400 flex items-center justify-center shadow-lg shadow-amber-500/20 group-hover:scale-105 transition duration-300">
                 <i class="fas fa-film text-slate-950 text-sm"></i>
@@ -722,7 +844,7 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
     <div id="drawerOverlay" class="fixed inset-0 z-[90] bg-black/60 backdrop-blur-sm hidden cursor-pointer"></div>
 
     <!-- Main Container -->
-    <main id="mainContent" class="max-w-6xl mx-auto p-6 md:p-8">
+    <main id="mainContent" class="w-full mx-auto <%= isSeries ? 'flex-1 max-w-[1600px] px-6 py-4 xl:min-h-0 xl:overflow-hidden flex flex-col' : 'max-w-6xl p-6 md:p-8' %>">
 
         <!-- Error Banner -->
         <% if (error) { %>
@@ -890,11 +1012,11 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
             </div>
         <% } else { %>
             <% if (backToResults) { %><a id="backToResults" href="<%= backToResults %>" class="inline-flex items-center gap-2 text-sm font-semibold text-amber-300 hover:text-amber-200 focus-visible:ring-2 focus-visible:ring-amber-400 rounded-lg py-2 mb-3"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back to results</a><% } %>
-            <!-- 2. MOVIE DETAILS INTERFACE REDESIGN -->
-            <div id="detailsView" class="mt-4 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10">
+            <!-- 2. DETAILS INTERFACE (3-col viewport-locked for TV series; classic 2-col scrolling for movies) -->
+            <div id="detailsView" class="<%= isSeries ? 'mt-2 grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[260px_minmax(0,1fr)_minmax(0,1.25fr)] gap-6 items-start xl:flex-1 xl:min-h-0 xl:h-full xl:overflow-hidden' : 'mt-4 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10' %>">
 
-                <!-- Left Column (Poster & Production Ledger) -->
-                <div class="lg:col-span-4 flex flex-col gap-6">
+                <!-- Column 1 (Poster, Production Ledger & Actions) -->
+                <div class="<%= isSeries ? 'flex flex-col gap-5 min-w-0 xl:h-full xl:overflow-y-auto xl:pr-1 no-scrollbar' : 'lg:col-span-4 flex flex-col gap-6' %>">
                     <div class="relative group rounded-2xl overflow-hidden bg-[var(--velvet)] border border-[var(--rule)] shadow-2xl">
                         <% if (movie.Poster && movie.Poster !== "N/A") { %>
                             <img id="detailPoster" src="<%= movie.Poster %>" role="button" tabindex="0" aria-label="Enlarge <%= movie.Title %> poster" aria-haspopup="dialog" aria-controls="posterModal" data-poster-sources="<%= JSON.stringify(movie.PosterSources || []) %>" class="w-full object-cover aspect-[2/3] cursor-zoom-in hover:opacity-90 transition duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400" alt="<%= movie.Title %> Poster">
@@ -995,13 +1117,13 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
                     </div>
                 </div>
 
-                <!-- Right Column (Dossier & Tabbed Guide) -->
-                <div class="lg:col-span-8 flex flex-col gap-7">
+                <!-- Column 2 (Title, Plot, Where to Watch, Ratings Drawer, Cast & Crew / Specifications Tabs) -->
+                <div class="<%= isSeries ? 'flex flex-col gap-5 min-w-0 xl:h-full xl:overflow-y-auto xl:pr-1 no-scrollbar' : 'lg:col-span-8 flex flex-col gap-7' %>">
 
                     <!-- Title block & plot -->
-                    <div class="flex flex-col gap-4 pb-6 border-b border-[var(--rule)]">
+                    <div class="flex flex-col gap-3 pb-5 border-b border-[var(--rule)]">
                         <div>
-                            <h1 class="text-4xl md:text-5xl lg:text-6xl font-normal tracking-[-0.02em] font-display mb-3 text-[var(--linen)] leading-[1.06]">
+                            <h1 class="text-3xl md:text-4xl xl:text-[44px] font-normal tracking-[-0.02em] font-display mb-2.5 text-[var(--linen)] leading-[1.06]">
                                 <%= movie.Title %>
                             </h1>
                             <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-slate-300 tabular-nums">
@@ -1124,25 +1246,17 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
                         </div>
                     </div>
 
-                    <!-- Custom Dashboard Tab Controls -->
-                    <div class="glass rounded-3xl overflow-hidden flex flex-col flex-1">
-                        <!-- Navigation Headers -->
-                        <div role="tablist" aria-label="Movie Details Tabs" class="flex border-b border-white/5 bg-slate-900/30 p-2 gap-1 overflow-x-auto no-scrollbar">
+                    <!-- Cast & Crew and Specifications Tabs (below Ratings & awards to eliminate dead space) -->
+                    <div class="glass rounded-3xl overflow-hidden flex flex-col min-w-0">
+                        <div role="tablist" aria-label="Movie Details Tabs" class="flex shrink-0 border-b border-white/5 bg-slate-900/30 p-2 gap-1 overflow-x-auto no-scrollbar">
                             <button type="button" id="btn-castTab" role="tab" aria-selected="true" aria-controls="castTab" class="tab-btn flex-1 py-3 px-3 sm:px-4 text-xs font-bold rounded-2xl transition duration-300 text-amber-300 bg-amber-500/15 border border-amber-500/30 whitespace-nowrap cursor-pointer">
                                 <i class="fas fa-users mr-1.5 hidden sm:inline-block"></i> Cast & Crew
                             </button>
-                            <% if (isSeries) { %>
-                                <button type="button" id="btn-episodesTab" aria-label="Episodes & Seasons" role="tab" aria-selected="false" aria-controls="episodesTab" tabindex="-1" class="tab-btn flex-1 py-3 px-3 sm:px-4 text-xs font-semibold rounded-2xl transition text-slate-400 hover:text-white hover:bg-white/5 whitespace-nowrap">
-                                    <i class="fas fa-list mr-1.5 hidden sm:inline-block" aria-hidden="true"></i> Episodes<span class="hidden sm:inline"> & Seasons</span>
-                                </button>
-                            <% } %>
                             <button type="button" tabindex="-1" id="btn-metaTab" role="tab" aria-selected="false" aria-controls="metaTab" class="tab-btn flex-1 py-3 px-3 sm:px-4 text-xs font-semibold rounded-2xl transition duration-300 text-slate-400 hover:text-white hover:bg-white/5 whitespace-nowrap cursor-pointer">
                                 <i class="fas fa-info-circle mr-1.5 hidden sm:inline-block"></i> Specifications
                             </button>
                         </div>
-
-                        <!-- Panel Body -->
-                        <div class="p-6 md:p-8 flex-1">
+                        <div class="p-6 md:p-7 flex-1 min-h-0">
 
                             <!-- Panel 1: Cast & Crew -->
                             <div id="castTab" role="tabpanel" aria-labelledby="btn-castTab" tabindex="0" class="tab-content block space-y-6">
@@ -1204,27 +1318,7 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
                                 </div>
                             </div>
 
-                            <% if (isSeries) { %>
-                                <div id="episodesTab" role="tabpanel" aria-labelledby="btn-episodesTab" tabindex="0" class="tab-content hidden" data-imdb-id="<%= movie.imdbID %>">
-                                    <header class="episode-guide-header">
-                                        <h4>Seasons &amp; episodes</h4>
-                                        <p>Explore the series at your own pace. Open an episode to read its synopsis.</p>
-                                    </header>
-                                    <div class="guide-toolbar">
-                                        <div id="seasonControls"></div>
-                                        <label class="guide-toggle"><input id="guideShowRatings" type="checkbox"> Show ratings</label>
-                                    </div>
-                                    <div id="seasonOverview" class="guide-overview" hidden>
-                                        <h5 id="seasonHeading"></h5>
-                                        <p id="seasonSummary" class="guide-season-meta"></p>
-                                        <div id="seasonRating" class="episode-score guide-season-score"></div>
-                                    </div>
-                                    <p id="guideStatus" class="sr-only" role="status" aria-live="polite"></p>
-                                    <div id="episodeContent" role="region" aria-label="Episodes" aria-busy="false"></div>
-                                    <script id="seriesSeasonData" type="application/json" nonce="<%= typeof cspNonce !== 'undefined' ? cspNonce : '' %>"><%- safeJsonForScript(movie.TV ? movie.TV.seasons : []) %></script>
-                                </div>
-                            <% } %>
-                            <!-- Panel 3: Production Details -->
+                            <!-- Panel 2: Specifications -->
                             <div id="metaTab" role="tabpanel" aria-labelledby="btn-metaTab" tabindex="0" class="tab-content hidden space-y-3">
                                 <h4 class="text-xs font-semibold text-slate-400 mb-2">Production details</h4>
                                 <div class="overflow-hidden border-t border-[var(--rule)]">
@@ -1245,14 +1339,37 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
                         </div>
                     </div>
                 </div>
+
+                <% if (isSeries) { %>
+                <!-- Column 3 (TV Episodes & Seasons panel on the same horizontal plane) -->
+                <section id="episodesColumn" aria-label="Episodes and seasons" class="lg:col-span-2 xl:col-span-1 glass rounded-3xl overflow-hidden flex flex-col min-w-0 xl:h-full xl:min-h-0">
+                    <div id="episodesTab" tabindex="0" class="p-6 md:p-7 flex-1 min-h-0 xl:overflow-y-auto" data-imdb-id="<%= movie.imdbID %>">
+                        <div id="seasonControls" role="group" aria-label="Choose a season"></div>
+                        <div id="seasonOverview" class="guide-overview" hidden>
+                            <div>
+                                <h5 id="seasonHeading"></h5>
+                                <p id="seasonSummary" class="guide-season-meta"></p>
+                            </div>
+                            <label class="guide-toggle">
+                                <input id="guideShowRatings" type="checkbox" role="switch" autocomplete="off" aria-controls="seasonInsights episodeContent">
+                                Show ratings
+                            </label>
+                        </div>
+                        <div id="seasonInsights"></div>
+                        <p id="guideStatus" class="sr-only" role="status" aria-live="polite"></p>
+                        <div id="episodeContent" role="region" aria-label="Episodes" aria-busy="false"></div>
+                        <script id="seriesSeasonData" type="application/json" nonce="<%= typeof cspNonce !== 'undefined' ? cspNonce : '' %>"><%- safeJsonForScript(movie.TV ? movie.TV.seasons : []) %></script>
+                    </div>
+                </section>
+                <% } %>
             </div>
         <% } %>
 
     </main>
 
     <!-- Footer -->
-    <footer class="mt-20 border-t border-white/5 bg-[#0b0d10]/90 py-8 px-6 text-center text-xs text-slate-400">
-        <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+    <footer class="shrink-0 border-t border-white/5 bg-[#0b0d10]/90 <%= isSeries ? 'mt-0 py-3 px-6' : 'mt-20 py-8 px-6' %> text-center text-xs text-slate-400">
+        <div class="<%= isSeries ? 'max-w-[1600px]' : 'max-w-6xl' %> mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 sm:gap-4">
             <div class="space-y-2 text-left max-w-2xl" aria-label="Data source credits">
                 <p>© 2026 Cinematica. Metadata via <a class="underline hover:text-white" href="https://www.omdbapi.com/">OMDb</a>, <a class="underline hover:text-white" href="https://www.themoviedb.org/">TMDB</a>, <a class="underline hover:text-white" href="https://www.tvmaze.com/">TVMaze</a>, and <a class="underline hover:text-white" href="https://www.wikidata.org/">Wikidata</a>.</p>
                 <p>TVMaze data is licensed under <a class="underline hover:text-white" href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA</a>; Wikidata under CC0.</p>
@@ -1330,9 +1447,164 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
         let guideSeasons = [];
         let guideActiveSeason = null;
         let guideController = null;
+        let guideCompareController = null;
         const guideResponses = new Map();
         const guideRatedResponses = new Map();
         let guideShowRatings = false;
+        const RATING_BANDS = [
+            { name: 'Weak', range: 'Below 6.0', test: s => s < 6.0 },
+            { name: 'Fair', range: '6.0\u20136.9', test: s => s < 7.0 },
+            { name: 'Good', range: '7.0\u20137.9', test: s => s < 8.0 },
+            { name: 'Great', range: '8.0\u20138.9', test: s => s < 9.0 },
+            { name: 'Excellent', range: '9.0+', test: () => true }
+        ];
+        function ratingBand(score) {
+            const shown = Number(Number(score).toFixed(1));
+            return RATING_BANDS.find(b => b.test(shown));
+        }
+        function isUpcomingEpisode(ep) {
+            return Date.parse(ep.airTimestamp || ep.airDate) > Date.now();
+        }
+        function seasonRatingSummary(episodes) {
+            const source = ['IMDb via OMDb', 'TMDB', 'TVMaze'].find(src =>
+                episodes.some(e => !isUpcomingEpisode(e) && e.ratingSource === src && Number.isFinite(Number(e.rating)) && Number(e.rating) > 0 && Number(e.rating) <= 10)
+            ) || null;
+            const rated = source
+                ? episodes
+                    .filter(e => !isUpcomingEpisode(e) && e.ratingSource === source && Number.isFinite(Number(e.rating)) && Number(e.rating) > 0 && Number(e.rating) <= 10)
+                    .map(e => ({ number: e.number, title: e.title || 'Untitled', raw: Number(e.rating), shown: Number(Number(e.rating).toFixed(1)) }))
+                    .sort((a, b) => a.number - b.number)
+                : [];
+            if (!rated.length) return { source, rated, avg: null, avgShown: null };
+            const avg = rated.reduce((sum, e) => sum + e.raw, 0) / rated.length;
+            return { source, rated, avg, avgShown: Number(avg.toFixed(1)) };
+        }
+        function formatSignedDelta(delta) {
+            const rounded = Number(delta.toFixed(1));
+            if (rounded > 0) return { text: '+' + rounded.toFixed(1), cls: 'up' };
+            if (rounded < 0) return { text: rounded.toFixed(1), cls: 'down' };
+            return { text: '0.0', cls: '' };
+        }
+        function makeStatCard(label, value, detail, valueClass = '') {
+            const card = guideElement('div', 'season-stat');
+            card.append(
+                guideElement('span', 'stat-label', label),
+                guideElement('strong', 'stat-value' + (valueClass ? ' ' + valueClass : ''), value),
+                guideElement('span', 'stat-detail', detail)
+            );
+            return card;
+        }
+        function renderHiddenRatingsNote() {
+            const box = document.getElementById('seasonInsights');
+            if (!box) return;
+            box.replaceChildren(guideElement('p', 'ratings-note', "Ratings are hidden. Turn on 'Show ratings' to see the stats and episode scores."));
+        }
+        function renderSeasonComparisonCard(statsGrid, seasonNumber, episodes, curSummary, prevData) {
+            const existing = statsGrid.querySelector('[data-stat-compare]');
+            if (existing) existing.remove();
+            if (curSummary.rated.length < 2) return;
+            const prevNumber = seasonNumber - 1;
+            const canComparePrev = seasonNumber > 1 && guideSeasons.some(s => s.number === prevNumber) && prevData && Array.isArray(prevData.episodes);
+            if (canComparePrev) {
+                const prevSummary = seasonRatingSummary(prevData.episodes);
+                if (prevSummary.source && prevSummary.source === curSummary.source && prevSummary.avgShown !== null) {
+                    const delta = formatSignedDelta(curSummary.avgShown - prevSummary.avgShown);
+                    const card = makeStatCard(
+                        'vs Season ' + prevNumber,
+                        delta.text,
+                        prevSummary.avgShown.toFixed(1) + ' \u2192 ' + curSummary.avgShown.toFixed(1),
+                        delta.cls
+                    );
+                    card.dataset.statCompare = 'season';
+                    statsGrid.append(card);
+                    return;
+                }
+            }
+            const first = curSummary.rated[0];
+            const last = curSummary.rated[curSummary.rated.length - 1];
+            const stillAiring = episodes.some(isUpcomingEpisode);
+            const delta = formatSignedDelta(last.shown - first.shown);
+            const card = makeStatCard(
+                stillAiring ? 'First to latest' : 'Premiere to finale',
+                delta.text,
+                first.shown.toFixed(1) + ' \u2192 ' + last.shown.toFixed(1),
+                delta.cls
+            );
+            card.dataset.statCompare = 'arc';
+            statsGrid.append(card);
+        }
+        function renderSeasonInsights(number, episodes, prevData = null) {
+            const box = document.getElementById('seasonInsights');
+            if (!box) return;
+            const summary = seasonRatingSummary(episodes);
+            if (!summary.rated.length) {
+                box.replaceChildren(guideElement('p', 'ratings-note', 'No episode ratings are available for this season yet.'));
+                return;
+            }
+            const frag = document.createDocumentFragment();
+            const statsGrid = guideElement('div', 'season-stats');
+            statsGrid.append(makeStatCard('Season average', summary.avgShown.toFixed(1), summary.rated.length + ' of ' + episodes.length + ' rated'));
+
+            const minVal = Math.min(...summary.rated.map(e => e.shown));
+            const maxVal = Math.max(...summary.rated.map(e => e.shown));
+            const lows = summary.rated.filter(e => e.shown === minVal);
+            const highs = summary.rated.filter(e => e.shown === maxVal);
+            statsGrid.append(
+                makeStatCard('Lowest rated', minVal.toFixed(1), lows.length === 1 ? 'Ep ' + lows[0].number : lows.length + ' episodes tied'),
+                makeStatCard('Highest rated', maxVal.toFixed(1), highs.length === 1 ? 'Ep ' + highs[0].number : highs.length + ' episodes tied')
+            );
+            renderSeasonComparisonCard(statsGrid, number, episodes, summary, prevData);
+            frag.append(statsGrid);
+
+            const heading = guideElement('div', 'heat-heading');
+            heading.append(
+                guideElement('h6', '', 'Episodes at a glance'),
+                guideElement('span', 'heat-source', summary.source + ', out of 10')
+            );
+            frag.append(heading);
+
+            const map = guideElement('div', 'season-heatmap');
+            map.style.setProperty('--columns', String(Math.min(Math.max(episodes.length, 1), 8)));
+            map.style.setProperty('--mobile-columns', String(Math.min(Math.max(episodes.length, 1), 4)));
+            episodes.forEach(ep => {
+                const upcoming = isUpcomingEpisode(ep);
+                const rated = !upcoming && ep.ratingSource === summary.source && Number.isFinite(Number(ep.rating)) && Number(ep.rating) > 0 && Number(ep.rating) <= 10;
+                const tile = guideElement('button', 'heat-tile');
+                tile.type = 'button';
+                tile.append(guideElement('span', '', 'Ep ' + ep.number));
+                if (rated) {
+                    const shown = Number(ep.rating).toFixed(1);
+                    const band = ratingBand(ep.rating);
+                    tile.dataset.band = band.name;
+                    tile.append(guideElement('strong', '', shown), guideElement('span', '', band.name));
+                    tile.setAttribute('aria-label', 'Episode ' + ep.number + ', ' + shown + ' out of 10, ' + band.name);
+                } else {
+                    const label = upcoming ? 'Upcoming' : 'Not rated';
+                    tile.append(guideElement('span', '', label));
+                    tile.setAttribute('aria-label', 'Episode ' + ep.number + ', ' + label);
+                }
+                tile.addEventListener('click', () => {
+                    const target = document.getElementById('guide-ep-' + ep.number);
+                    if (!target) return;
+                    target.open = true;
+                    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+                    target.scrollIntoView?.({ behavior: reduced ? 'auto' : 'smooth', block: 'nearest' });
+                    target.querySelector('summary')?.focus({ preventScroll: true });
+                });
+                map.append(tile);
+            });
+            frag.append(map);
+
+            const legend = guideElement('div', 'heat-legend');
+            legend.setAttribute('aria-label', 'Rating color legend');
+            RATING_BANDS.forEach(band => {
+                const key = guideElement('span', 'heat-key', band.name + ' (' + band.range + ')');
+                key.dataset.band = band.name;
+                legend.append(key);
+            });
+            frag.append(legend);
+            box.replaceChildren(frag);
+        }
         function guideElement(tag, className, content) {
             const el = document.createElement(tag);
             if (className) el.className = className;
@@ -1390,27 +1662,50 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
                 await loadGuideSeason((guideSeasons.find(s => s.number === 1) || guideSeasons[0]).number);
             } catch { guideMessage('Seasons could not be loaded', 'The episode provider is unavailable. Try again to load this series.', () => initEpisodeGuide(true)); }
         }
+        function updateSeasonControlSelection(number) {
+            const select = document.getElementById('seasonSelect');
+            if (select) select.value = String(number);
+            document.querySelectorAll('#seasonControls .season-choice').forEach(btn => {
+                btn.setAttribute('aria-pressed', String(Number(btn.dataset.season) === number));
+            });
+        }
         function renderSeasonControls() {
             const controls = document.getElementById('seasonControls');
-            const label = guideElement('label', 'guide-season-label', 'Choose a season'); label.htmlFor = 'seasonSelect';
-            const navigation = guideElement('div', 'guide-season-navigation');
-            const select = guideElement('select', 'guide-season-select'); select.id = 'seasonSelect'; select.setAttribute('aria-controls', 'episodeContent');
-            guideSeasons.forEach(season => {
-                const details = [season.episodeCount ? season.episodeCount + ' episodes' : '', season.airDate ? String(season.airDate).slice(0, 4) : ''].filter(Boolean);
-                const option = guideElement('option', '', guideSeasonLabel(season.number) + (details.length ? ' · ' + details.join(' · ') : ''));
-                option.value = season.number; select.append(option);
+            const count = guideSeasons.length;
+            if (count >= 17) {
+                controls.dataset.layout = 'select';
+                controls.style.setProperty('--columns', '1');
+                const select = guideElement('select', 'guide-season-select');
+                select.id = 'seasonSelect';
+                select.setAttribute('aria-label', 'Choose a season');
+                select.setAttribute('aria-controls', 'episodeContent');
+                guideSeasons.forEach(season => {
+                    const details = [season.episodeCount ? season.episodeCount + ' episodes' : '', season.airDate ? String(season.airDate).slice(0, 4) : ''].filter(Boolean);
+                    const option = guideElement('option', '', guideSeasonLabel(season.number) + (details.length ? ' \u00b7 ' + details.join(' \u00b7 ') : ''));
+                    option.value = season.number;
+                    select.append(option);
+                });
+                select.addEventListener('change', () => loadGuideSeason(Number(select.value)));
+                controls.replaceChildren(select);
+                return;
+            }
+            const isGrid = count >= 7;
+            controls.dataset.layout = isGrid ? 'grid' : 'row';
+            controls.style.setProperty('--columns', String(isGrid ? Math.ceil(count / 2) : count));
+            if (!isGrid) controls.style.setProperty('--mobile-columns', String(Math.min(count, 3)));
+            const buttons = guideSeasons.map(season => {
+                const full = guideSeasonLabel(season.number);
+                const text = isGrid ? (season.number === 0 ? 'Specials' : 'S' + season.number) : full;
+                const btn = guideElement('button', 'season-choice', text);
+                btn.type = 'button';
+                btn.dataset.season = String(season.number);
+                btn.setAttribute('aria-label', full);
+                btn.setAttribute('aria-pressed', String(season.number === guideActiveSeason));
+                btn.setAttribute('aria-controls', 'episodeContent');
+                btn.addEventListener('click', () => loadGuideSeason(season.number));
+                return btn;
             });
-            select.addEventListener('change', () => loadGuideSeason(Number(select.value)));
-            const adjacent = (id, label, step) => {
-                const button = guideElement('button', 'guide-button', label); button.type = 'button'; button.id = id;
-                button.setAttribute('aria-label', label + ' season'); button.setAttribute('aria-controls', 'episodeContent');
-                button.addEventListener('click', () => {
-                    const next = guideSeasons[guideSeasons.findIndex(s => s.number === guideActiveSeason) + step];
-                    if (next) loadGuideSeason(next.number);
-                }); return button;
-            };
-            navigation.append(select, adjacent('guidePrevious', 'Previous', -1), adjacent('guideNext', 'Next', 1));
-            controls.replaceChildren(label, navigation);
+            controls.replaceChildren(...buttons);
         }
         function guideChevron() {
             const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -1476,22 +1771,21 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
             if (!guideSeasons.some(season => season.number === number)) return;
             const generation = ++guideGeneration;
             guideController?.abort(); guideController = new AbortController();
+            guideCompareController?.abort(); guideCompareController = null;
             guideActiveSeason = number;
             const panel = document.getElementById('episodesTab');
             const area = document.getElementById('episodeContent');
-            document.getElementById('seasonSelect').value = number;
-            const index = guideSeasons.findIndex(s => s.number === number);
-            document.getElementById('guidePrevious').disabled = index === 0;
-            document.getElementById('guideNext').disabled = index === guideSeasons.length - 1;
+            updateSeasonControlSelection(number);
             document.getElementById('seasonOverview').hidden = false;
             document.getElementById('seasonHeading').textContent = guideSeasonLabel(number);
-            document.getElementById('seasonSummary').textContent = number === 0 ? 'Specials are excluded from series watch time.' : 'Loading episode information…';
-            document.getElementById('seasonRating').textContent = '';
+            document.getElementById('seasonSummary').textContent = number === 0 ? 'Specials are excluded from series watch time.' : 'Loading episode information\u2026';
+            if (!guideShowRatings) renderHiddenRatingsNote();
+            else document.getElementById('seasonInsights').replaceChildren();
             guideLoading();
             try {
                 const wantsRatings = guideShowRatings;
                 const cacheMap = wantsRatings ? guideRatedResponses : guideResponses;
-                const endpoint = '/api/title/' + encodeURIComponent(panel.dataset.imdbId) + '/seasons/' + number + (wantsRatings ? '?ratings=1' : '');
+                const endpoint = '/api/title/' + encodeURIComponent(panel.dataset.imdbId) + '/seasons/' + number + (wantsRatings ? '?ratings=1' : '') + (retry ? (wantsRatings ? '&' : '?') + 'retry=1' : '');
                 const data = (!retry && cacheMap.get(number)) || await guideJSON(endpoint, guideController);
                 if (generation !== guideGeneration) return;
                 if (!Array.isArray(data.episodes)) throw new Error('Invalid episodes');
@@ -1500,53 +1794,26 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
                 const dates = data.episodes.map(e => e.airDate).filter(value => value && Number.isFinite(Date.parse(value))).sort();
                 const dateRange = dates.length ? (dates[0] === dates[dates.length - 1] ? guideDate(dates[0]) : guideDate(dates[0]) + ' \u2013 ' + guideDate(dates[dates.length - 1])) : '';
                 document.getElementById('seasonSummary').textContent = [data.episodes.length + (data.episodes.length === 1 ? ' episode' : ' episodes'), dateRange, number === 0 ? 'Excluded from series watch time' : ''].filter(Boolean).join(' \u00b7 ');
-                const average = document.getElementById('seasonRating'); average.replaceChildren();
                 if (wantsRatings) {
-                    const ratingSource = ['IMDb via OMDb', 'TMDB', 'TVMaze'].find(source => data.episodes.some(e => e.ratingSource === source && Number(e.rating) > 0));
-                    const ratings = data.episodes.filter(e => e.ratingSource === ratingSource && Number(e.rating) > 0 && Number(e.rating) <= 10).map(e => Number(e.rating));
-                    if (ratings.length) {
-                        const description = guideElement('span');
-                        description.append(guideElement('span', 'guide-average-title', 'Season average'), guideElement('span', 'guide-average-description', ratings.length + (ratings.length === 1 ? ' rated episode' : ' rated episodes') + ' \u00b7 ' + ratingSource));
-                        average.append(guideRatingBadge(ratings.reduce((a,b) => a+b,0) / ratings.length, ratingSource), description);
+                    const prevNumber = number - 1;
+                    const hasPrevSeason = number > 1 && guideSeasons.some(s => s.number === prevNumber);
+                    const prevCached = hasPrevSeason ? guideRatedResponses.get(prevNumber) : null;
+                    renderSeasonInsights(number, data.episodes, prevCached);
+                    if (hasPrevSeason && !prevCached) {
+                        const compareCtrl = new AbortController();
+                        guideCompareController = compareCtrl;
+                        guideJSON('/api/title/' + encodeURIComponent(panel.dataset.imdbId) + '/seasons/' + prevNumber + '?ratings=1', compareCtrl)
+                            .then(prevData => {
+                                if (generation !== guideGeneration || !guideShowRatings) return;
+                                if (!Array.isArray(prevData?.episodes)) return;
+                                if (!prevData.partial) guideRatedResponses.set(prevNumber, prevData);
+                                const statsGrid = document.querySelector('#seasonInsights .season-stats');
+                                if (statsGrid) renderSeasonComparisonCard(statsGrid, number, data.episodes, seasonRatingSummary(data.episodes), prevData);
+                            })
+                            .catch(() => { /* Keep Premiere to finale / First to latest fallback. */ });
                     }
-                    const ratedEpisodes = data.episodes.filter(e => Number.isFinite(Number(e.rating)) && Number(e.rating) > 0 && Number(e.rating) <= 10);
-                    if (ratedEpisodes.length) {
-                        const strip = guideElement('div', 'episode-bar-strip');
-                        strip.setAttribute('role', 'region');
-                        strip.setAttribute('aria-label', guideSeasonLabel(number) + ' episode ratings out of 10');
-                        const header = guideElement('div', 'episode-bar-strip-header');
-                        header.append(guideElement('span', '', 'Episode ratings (0\u201310 scale)'), guideElement('span', '', ratedEpisodes.length + ' of ' + data.episodes.length + ' rated'));
-                        const grid = guideElement('div', 'episode-bar-grid');
-                        const table = guideElement('table', 'sr-only');
-                        const thead = guideElement('thead');
-                        const hrow = guideElement('tr');
-                        hrow.append(guideElement('th', '', 'Episode'), guideElement('th', '', 'Title'), guideElement('th', '', 'Rating'), guideElement('th', '', 'Source'));
-                        thead.append(hrow);
-                        const tbody = guideElement('tbody');
-                        ratedEpisodes.forEach(ep => {
-                            const val = Number(ep.rating);
-                            const btn = guideElement('button', 'episode-bar-btn');
-                            btn.type = 'button';
-                            btn.setAttribute('aria-label', 'Episode ' + ep.number + ': ' + (ep.title || 'Untitled') + ', ' + val.toFixed(1) + ' out of 10' + (ep.ratingSource ? ' via ' + ep.ratingSource : ''));
-                            const track = guideElement('span', 'episode-bar-track');
-                            track.setAttribute('aria-hidden', 'true');
-                            const fill = guideElement('span', 'episode-bar-fill');
-                            fill.style.height = Math.max(4, Math.min(100, Math.round(val * 10))) + '%';
-                            track.append(fill);
-                            btn.append(track, guideElement('span', '', String(ep.number)));
-                            btn.addEventListener('click', () => {
-                                const target = document.getElementById('guide-ep-' + ep.number);
-                                if (target) { target.open = true; target.querySelector('summary')?.focus(); }
-                            });
-                            grid.append(btn);
-                            const tr = guideElement('tr');
-                            tr.append(guideElement('td', '', ep.number), guideElement('td', '', ep.title || 'Untitled'), guideElement('td', '', val.toFixed(1) + '/10'), guideElement('td', '', ep.ratingSource || ''));
-                            tbody.append(tr);
-                        });
-                        table.append(thead, tbody);
-                        strip.append(header, grid, table);
-                        area.append(strip);
-                    }
+                } else {
+                    renderHiddenRatingsNote();
                 }
                 if (data.partial) {
                     const notice = guideElement('div', 'guide-notice', 'Some sources are unavailable. These episode details may be incomplete.');
@@ -1565,12 +1832,14 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
             } catch {
                 if (generation !== guideGeneration) return;
                 document.getElementById('seasonSummary').textContent = number === 0 ? 'Specials are excluded from series watch time.' : 'Episode information unavailable';
+                if (!guideShowRatings) renderHiddenRatingsNote();
                 guideMessage('Episodes could not be loaded', 'Your season selection is saved. Try again, or choose a different season.', () => loadGuideSeason(number, true));
             }
         }
         document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('guideShowRatings')?.addEventListener('change', event => {
                 guideShowRatings = Boolean(event.target.checked);
+                guideCompareController?.abort(); guideCompareController = null;
                 document.getElementById('episodesTab').classList.toggle('guide-ratings-visible', guideShowRatings);
                 if (guideActiveSeason !== null) loadGuideSeason(guideActiveSeason);
             });
@@ -2019,7 +2288,10 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
         window.shuffleSpotlight = shuffleSpotlight;
 
         /* 3. Tab Swapping Control */
-        const TAB_IDS = ['castTab', 'episodesTab', 'metaTab'].filter(id => document.getElementById(id));
+        const TAB_IDS = ['castTab', 'metaTab'].filter(id => document.getElementById(id));
+        document.addEventListener('DOMContentLoaded', () => {
+            if (document.getElementById('episodesTab')) initEpisodeGuide();
+        });
 
         function switchTab(tabId) {
             if (!TAB_IDS.includes(tabId)) return;

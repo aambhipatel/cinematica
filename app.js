@@ -399,6 +399,18 @@ app.get('/oscars/:ceremony', oscarsLimiter, (req, res) => {
     });
 });
 
+function visibleEpisodes(episodes, includeRatings) {
+    const valid = rating => Number.isFinite(rating) && rating > 0 && rating <= 10;
+    const source = includeRatings && ['IMDb via OMDb', 'TMDB', 'TVMaze'].find(provider =>
+        episodes.some(episode => episode.ratingSource === provider && valid(episode.rating))
+    );
+    return episodes.map(({ rating, ratingSource, ...metadata }) => {
+        if (!includeRatings) return metadata;
+        if (source && ratingSource === source && valid(rating)) return { ...metadata, rating, ratingSource };
+        return { ...metadata, rating: null, ratingSource: null };
+    });
+}
+
 async function episodeRoute(req, res) {
     try {
         const context = await aggregation.resolveTitle(req.params.imdbId, req.log);
@@ -407,13 +419,14 @@ async function episodeRoute(req, res) {
         const includeRatings = req.query.ratings === '1';
         req.log.info({ imdbId: req.params.imdbId, season: req.params.n, includeRatings, event: 'episode_guide_request' }, 'Episode guide requested');
         if (req.params.n === undefined) return res.json({ imdbId: req.params.imdbId, seasons: context.seasons, partial: context.partial });
-        const result = await aggregation.getSeason(req.params.imdbId, Number(req.params.n), context, { enrich: includeRatings });
+        const result = await aggregation.getSeason(req.params.imdbId, Number(req.params.n), context, {
+            enrich: includeRatings, retry: req.query.retry === '1'
+        });
         if (result.notFound) return apiError(res, 404, 'SEASON_NOT_FOUND', 'This season is not listed for this title.');
         if (result.unavailable) return apiError(res, 502, 'SOURCE_UNAVAILABLE', "Couldn't load episodes for this season. Please retry.");
-        const episodes = includeRatings
-            ? result.episodes
-            : result.episodes.map(({ rating, ratingSource, ...rest }) => rest);
-        res.json({ imdbId: req.params.imdbId, ...result, episodes });
+        const episodes = visibleEpisodes(result.episodes, includeRatings);
+        res.json({ imdbId: req.params.imdbId, number: result.number, partial: result.partial,
+            hasSpecials: result.hasSpecials, unavailable: result.unavailable, episodes });
     } catch {
         req.log.warn({ event: 'episode_guide_error' }, 'Episode guide failed');
         apiError(res, 502, 'SOURCE_UNAVAILABLE', "Couldn't load episodes. Please retry.");

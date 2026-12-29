@@ -311,24 +311,26 @@ function createAggregation({
         });
     }
 
-    function normalizeEpisodes(data, source, n) {
+    function normalizeEpisodes(data, source, n, includeRatings) {
         const list = source === 'TMDB' ? data?.episodes : source === 'OMDb' ? data?.Episodes : data;
         if (!Array.isArray(list)) return [];
         return list.filter(e => e && typeof e === 'object').map((e, index) => {
             const number = Number(source === 'TMDB' ? e.episode_number : source === 'OMDb' ? e.Episode : e.number);
             const special = n === 0 || source === 'TVMaze' && (e.type === 'significant_special' || e.type === 'insignificant_special' || !e.number);
             const runtime = positive(e.runtime || (typeof e.Runtime === 'string' ? parseInt(e.Runtime, 10) : null));
-            const rating = source === 'OMDb'
+            const rawRating = !includeRatings ? null : source === 'OMDb'
                 ? positive(e.imdbRating)
                 : source === 'TMDB'
                     ? (Number(e.vote_count) >= TMDB_MIN_EPISODE_VOTES ? positive(e.vote_average) : null)
                     : positive(e.rating?.average);
+            const rating = rawRating <= 10 ? rawRating : null;
             const rawDate = source === 'OMDb' ? e.Released : e.air_date || e.airdate;
             const parsedDate = Date.parse(rawDate);
             return {
                 number: special ? number || index + 1 : number, season: n, special,
                 title: text(e.name || e.Title), airDate: Number.isFinite(parsedDate) ? new Date(parsedDate).toISOString().slice(0, 10) : null,
-                airTimestamp: e.airstamp || null, runtime, rating, ratingSource: rating ? (source === 'OMDb' ? 'IMDb via OMDb' : source) : null,
+                airTimestamp: e.airstamp || null, runtime,
+                ...(includeRatings && { rating, ratingSource: rating ? (source === 'OMDb' ? 'IMDb via OMDb' : source) : null }),
                 image: image(source === 'TMDB' && e.still_path ? `https://image.tmdb.org/t/p/w300${e.still_path}` : e.image?.medium || e.image?.original),
                 plot: text(e.overview || e.summary || e.Plot), sources: { runtime: runtime ? source : null, metadata: source, title: source, airDate: source, airTimestamp: source, image: source, plot: source }
             };
@@ -349,52 +351,55 @@ function createAggregation({
         return [...result.values()].sort((a, b) => Number(a.special) - Number(b.special) || a.number - b.number);
     }
 
-    async function getSeason(id, n, context, { deadline = Date.now() + 12000, enrich = false } = {}) {
+    async function getSeason(id, n, context, { deadline = Date.now() + 12000, enrich = false, retry = false } = {}) {
         const key = seasonKey(id, n);
-        // A user retry should reattempt failed providers immediately; successful
-        // warmed season responses still avoid duplicate requests.
-        const saved = cache.get(key), cached = enrich && saved?.partial ? null : saved;
-        if (cached && (!enrich || cached.omdbChecked || !settings().omdb)) return cached;
-        return once(key, async () => {
+        const saved = cache.get(key);
+        if (saved && !retry && (!enrich || (saved.ratingsLoaded && !saved.partial))) return saved;
+        // Metadata and opt-in requests must never share an unfinished response.
+        return once(key + (enrich ? ':rated' : ':metadata'), async () => {
             const state = { partial: false, deadline };
             const season = context.seasons.find(s => s.number === n);
             if (!season) return { number: n, episodes: [], notFound: true, partial: false };
-            let episodes = cached?.episodes || [];
-            let providerFound = Boolean(cached && !cached.unavailable);
-            if (!cached) {
-                const tmdb = context.tmdbId ? await tmdbGet(`tv/${context.tmdbId}/season/${n}`, state) : null;
-                if (tmdb) { episodes = normalizeEpisodes(tmdb, 'TMDB', n); providerFound = true; }
-                const needsFallback = !episodes.length || episodes.some(e => !e.runtime || !e.plot || !e.airDate || !e.image) || positive(season.episodeCount) > episodes.filter(e => !e.special).length;
-                if (needsFallback && season.mazeId && settings().maze) {
-                    const maze = await get('TVMaze', `https://api.tvmaze.com/seasons/${season.mazeId}/episodes`, {}, state);
-                    if (maze) { episodes = mergeEpisodes(episodes, normalizeEpisodes(maze, 'TVMaze', n)); providerFound = true; }
-                }
-                if (n === 0 && !episodes.length && context.maze?.id && settings().maze) {
-                    const maze = await get('TVMaze', `https://api.tvmaze.com/shows/${context.maze.id}/episodes`, { specials: 1 }, state);
-                    if (maze) {
-                        const specials = list(maze).filter(e => e && (!e.number || /special/.test(e.type || '')));
-                        episodes = normalizeEpisodes(specials, 'TVMaze', 0); providerFound = true;
-                    }
-                }
-                let hasSpecials = false;
-                if (n > 0 && episodes.some(e => e.special)) {
-                    hasSpecials = true;
-                    episodes = episodes.filter(e => !e.special);
-                }
-                var seasonHasSpecials = hasSpecials;
+            let episodes = [];
+            let providerFound = false;
+            let seasonHasSpecials = false;
+            const tmdb = context.tmdbId ? await tmdbGet(`tv/${context.tmdbId}/season/${n}`, state) : null;
+            if (tmdb) { episodes = normalizeEpisodes(tmdb, 'TMDB', n, enrich); providerFound = true; }
+            const needsFallback = !episodes.length || episodes.some(e => !e.runtime || !e.plot || !e.airDate || !e.image) || positive(season.episodeCount) > episodes.filter(e => !e.special).length;
+            if (needsFallback && season.mazeId && settings().maze) {
+                const maze = await get('TVMaze', `https://api.tvmaze.com/seasons/${season.mazeId}/episodes`, {}, state);
+                if (maze) { episodes = mergeEpisodes(episodes, normalizeEpisodes(maze, 'TVMaze', n, enrich)); providerFound = true; }
             }
-            let omdbChecked = Boolean(cached?.omdbChecked);
+            if (n === 0 && !episodes.length && context.maze?.id && settings().maze) {
+                const maze = await get('TVMaze', `https://api.tvmaze.com/shows/${context.maze.id}/episodes`, { specials: 1 }, state);
+                if (maze) {
+                    const specials = list(maze).filter(e => e && (!e.number || /special/.test(e.type || '')));
+                    episodes = normalizeEpisodes(specials, 'TVMaze', 0, enrich); providerFound = true;
+                }
+            }
+            if (n > 0 && episodes.some(e => e.special)) {
+                seasonHasSpecials = true;
+                episodes = episodes.filter(e => !e.special);
+            }
+            let omdbChecked = false;
+            // OMDb is also a metadata fallback when no other episode list exists.
             if ((enrich || !episodes.length) && n > 0 && settings().omdb) {
                 const omdb = await omdbGet({ i: id, Season: n }, state);
                 omdbChecked = !state.partial;
-                if (omdb) { episodes = mergeEpisodes(episodes, normalizeEpisodes(omdb, 'OMDb', n)); providerFound = true; }
+                if (omdb) { episodes = mergeEpisodes(episodes, normalizeEpisodes(omdb, 'OMDb', n, enrich)); providerFound = true; }
             }
-            const partial = state.partial || Boolean(cached?.partial) || !providerFound || positive(season.episodeCount) > episodes.length;
-            const result = { number: n, episodes, partial, unavailable: !providerFound, omdbChecked, hasSpecials: Boolean(cached?.hasSpecials || seasonHasSpecials) };
+            if (enrich && saved?.episodes.length) {
+                // Retain previously loaded descriptions and stills during a provider outage.
+                const metadata = saved.episodes.map(({ rating, ratingSource, ...rest }) => rest);
+                episodes = mergeEpisodes(episodes, metadata);
+                providerFound = true;
+            }
+            const partial = state.partial || !providerFound || positive(season.episodeCount) > episodes.length;
+            const result = { number: n, episodes, partial, unavailable: !providerFound, omdbChecked, ratingsLoaded: enrich, hasSpecials: Boolean(saved?.hasSpecials || seasonHasSpecials) };
             logger.info({ imdbId: id, season: n, episodes: episodes.length, partial, event: 'season_loaded' }, 'Season data assembled');
             // A lazy ratings upgrade shares the SAME episode cache without renewing its hour.
-            const ttl = cached ? Math.min(cache.getRemainingTTL(key), partial ? PARTIAL_TTL : HOUR) : partial ? PARTIAL_TTL : HOUR;
-            cache.set(key, result, { ttl: Math.max(1, ttl) });
+            const ttl = saved && !retry ? Math.min(cache.getRemainingTTL(key), partial ? PARTIAL_TTL : HOUR) : partial ? PARTIAL_TTL : HOUR;
+            if (enrich || !cache.get(key)?.ratingsLoaded) cache.set(key, result, { ttl: Math.max(1, ttl) });
             return result;
         });
     }
