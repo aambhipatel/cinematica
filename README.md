@@ -1,6 +1,6 @@
 # Cinematica
 
-**Version 2.6.0** · [Release notes](#260)
+**Version 2.6.1** · [Release notes](#261)
 
 A lightweight movie and TV lookup app that hides ratings by default. They stay hidden until you choose to reveal them, so you can learn about a title before seeing what others think.
 
@@ -57,6 +57,12 @@ Many movie sites lead with a score, which shapes your opinion before you've read
 For full architecture, Docker Compose, environment variables, and CLI details, see [Matinée assistant](#matinée-assistant) below.
 
 ## Changelog
+
+### 2.6.1
+
+- Updated the top navbar search placeholder to `"Search movie/TV show..."` (with a matching `aria-label`).
+- Replaced the horizontal rating bars in **Scores** with a centered editorial score strip: hairline-divided equal columns featuring enlarged logo-only source marks (`32px` height), `36px` **Instrument Serif** numerals (`32px` on mobile), and native scales (`/10`, `%`, `/100`).
+- Moved vote counts directly beneath each score, rounded TMDB ratings to the nearest tenth, and removed the visible `Viewer score` / `Critic score` and `via OMDb` / `via TMDB` labels (source attribution remains in hover tooltips and image `alt` text).
 
 ### 2.6.0
 

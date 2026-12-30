@@ -228,7 +228,6 @@
                 ? { file: isFresh ? 'rt-critic-fresh.svg' : 'rt-critic-rotten.svg', width: 22, name: 'Rotten Tomatoes critics', alt: 'Rotten Tomatoes critics: ' + (isFresh ? 'Fresh' : 'Rotten') }
                 : (Object.hasOwn(RATING_LOGOS, score.label) ? RATING_LOGOS[score.label] : null);
             const displayName = isRTCritic ? 'Rotten Tomatoes critics' : (logo ? logo.name : score.label);
-            const kindLabel = (isRTCritic || score.label === 'Metacritic') ? 'Critic score' : (['IMDb', 'TMDB', 'TVMaze'].includes(score.label) ? 'Viewer score' : 'Rating');
 
             const row = el('div', 'score-row');
             row.setAttribute('role', 'group');
@@ -241,32 +240,30 @@
                 img.src = '/images/ratings/' + logo.file;
                 img.alt = logo.alt || score.label;
                 img.title = logo.alt || score.label;
-                img.width = logo.width;
-                img.height = 22;
+                img.height = 32;
                 img.loading = 'lazy';
                 img.decoding = 'async';
-                img.addEventListener('error', () => { img.style.display = 'none'; });
+                img.addEventListener('error', () => {
+                    img.remove();
+                    brand.append(el('span', 'score-brand-label', displayName));
+                });
                 brand.append(img);
+            } else {
+                brand.append(el('span', 'score-brand-label', displayName));
             }
-            brand.append(el('span', 'score-brand-label', displayName));
 
-            const track = el('div', 'score-bar-track');
-            track.setAttribute('aria-hidden', 'true');
-            const fill = el('span', 'score-bar-fill');
-            fill.style.width = percent + '%';
-            track.append(fill);
-
+            const isTMDB = score.label === 'TMDB';
+            const displayVal = isTMDB ? (Math.round(val * 10) / 10).toFixed(1) : score.value;
             const valueEl = el('div', 'score-value');
-            valueEl.append(el('span', '', score.value), el('span', 'score-scale', isRTCritic ? '%' : '/' + max));
-
-            const meta = el('div', 'score-meta');
-            meta.append(el('span', '', kindLabel));
+            const valueMain = el('div', 'score-value-main');
+            valueMain.append(el('span', '', displayVal), el('span', 'score-scale', isRTCritic ? '%' : '/' + max));
+            valueEl.append(valueMain);
             if (score.votes) {
-                meta.append(el('span', '', (typeof score.votes === 'number' ? score.votes.toLocaleString('en-US') : score.votes) + ' votes'));
+                const formattedVotes = typeof score.votes === 'number' ? score.votes.toLocaleString('en-US') : score.votes;
+                valueEl.append(el('span', 'score-votes', formattedVotes + ' votes'));
             }
-            if (score.source) meta.append(el('span', '', 'via ' + score.source));
 
-            row.append(brand, track, valueEl, meta);
+            row.append(brand, valueEl);
             ledger.append(row);
         }
         wrap.append(ledger);

@@ -408,30 +408,59 @@
         }
         @media (prefers-reduced-motion: reduce) { .guide-chevron { transition: none; } }
 
-        /* Unified hairline-ruled score ledger for both movies and TV (no circular rings or nested boxes). */
-        .score-ledger-heading { margin-bottom: 10px; }
+        /* Editorial score strip: hairline-divided equal columns, no horizontal bars. */
+        .score-ledger-heading { margin-bottom: 12px; }
         .score-ledger-heading h4 { font-size: 14px; font-weight: 600; color: var(--linen); line-height: 1.4; }
         .score-ledger-heading p { margin-top: 4px; font-size: 12px; color: #9aa5b4; line-height: 1.5; }
-        .score-ledger { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
-        .score-row {
+        .score-ledger {
             display: grid;
-            grid-template-columns: minmax(150px, 1.2fr) minmax(80px, 1fr) auto;
-            grid-template-areas: 'brand bar value' 'meta meta meta';
-            align-items: center;
-            gap: 6px 18px;
-            padding: 14px 0;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            border-top: 1px solid var(--rule);
             border-bottom: 1px solid var(--rule);
         }
-        .score-row .rating-source-mark { grid-area: brand; min-width: 0; }
-        .score-brand-label { font-size: 13px; font-weight: 600; color: var(--linen); white-space: nowrap; }
-        .score-bar-track { grid-area: bar; height: 3px; width: 100%; border-radius: 999px; background: var(--rule); overflow: hidden; }
-        .score-bar-fill { display: block; height: 100%; border-radius: 999px; background: var(--projector); }
-        .score-value { grid-area: value; display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 3px; font-size: 22px; font-weight: 600; line-height: 1; color: var(--linen); font-variant-numeric: tabular-nums; white-space: nowrap; }
-        .score-scale { font-size: 12px; font-weight: 500; color: #9aa5b4; }
-        .score-meta { grid-area: meta; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: #9aa5b4; line-height: 1.5; font-variant-numeric: tabular-nums; }
+        .score-row {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            text-align: center;
+            gap: 12px;
+            min-width: 0;
+            padding: 16px 14px;
+            border-right: 1px solid var(--rule);
+            overflow-wrap: anywhere;
+        }
+        .score-row:last-child { border-right: 0; }
+        .score-row .rating-source-mark {
+            min-width: 0;
+            max-width: 100%;
+            height: 36px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .score-row .rating-source-logo {
+            height: 32px;
+            width: auto;
+            max-width: 112px;
+            object-fit: contain;
+        }
+        .score-brand-label { font-size: 12px; font-weight: 600; color: #cbd5e1; line-height: 1.25; }
+        .score-value { display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 100%; line-height: 1; color: var(--linen); font-variant-numeric: tabular-nums; }
+        .score-value-main { display: inline-flex; align-items: baseline; flex-wrap: nowrap; gap: 3px; font-family: 'Instrument Serif', Georgia, serif; font-size: 36px; font-weight: 400; letter-spacing: -0.02em; line-height: 0.95; color: var(--linen); }
+        .score-votes { font-size: 11px; font-weight: 500; color: #9aa5b4; line-height: 1.25; font-variant-numeric: tabular-nums; }
+        .score-scale { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 12px; font-weight: 500; color: #9aa5b4; }
         .score-empty { padding: 16px 0; font-size: 13px; color: #9aa5b4; line-height: 1.6; }
         @media (max-width: 560px) {
-            .score-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'brand value' 'bar bar' 'meta meta'; gap: 8px 12px; }
+            .score-ledger { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .score-row { padding: 14px 12px; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+            .score-row:first-child { padding-left: 12px; }
+            .score-row:nth-child(2n) { border-right: 0; }
+            .score-row:nth-last-child(-n+2) { border-bottom: 0; }
+            .score-value-main { font-size: 32px; }
         }
 
         /* Inside the ratings drawer, keep awards flat against the drawer surface instead of nesting bordered cards. */
@@ -770,7 +799,7 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
             <!-- Navigation Search -->
             <div id="searchContainer" class="relative flex items-center">
                 <form action="/search" method="GET" id="navSearchForm" class="flex items-center" data-query-form>
-                    <input type="text" name="q" maxlength="100" id="searchInput" placeholder="Search movie..." aria-label="Search movie query" autocomplete="off"
+                    <input type="text" name="q" maxlength="100" id="searchInput" placeholder="Search movie/TV show..." aria-label="Search movie or TV show query" autocomplete="off"
                         class="search-expand bg-slate-900/60 border border-white/10 rounded-full py-1.5 focus:ring-1 focus:ring-brand-500 outline-none text-xs text-white placeholder-slate-400">
                     <button type="button" id="navSearchBtn" aria-label="Expand search bar"
                         class="w-9 h-9 rounded-full bg-white/5 hover:bg-brand-500/20 hover:text-brand-400 flex items-center justify-center transition cursor-pointer text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 focus-visible:ring-offset-brand-950">
@@ -1013,7 +1042,7 @@ function awardIsTitleLevel(record, viewed, body = 'oscars') {
         <% } else { %>
             <% if (backToResults) { %><a id="backToResults" href="<%= backToResults %>" class="inline-flex items-center gap-2 text-sm font-semibold text-amber-300 hover:text-amber-200 focus-visible:ring-2 focus-visible:ring-amber-400 rounded-lg py-2 mb-3"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back to results</a><% } %>
             <!-- 2. DETAILS INTERFACE (3-col viewport-locked for TV series; classic 2-col scrolling for movies) -->
-            <div id="detailsView" class="<%= isSeries ? 'mt-2 grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[260px_minmax(0,1fr)_minmax(0,1.25fr)] gap-6 items-start xl:flex-1 xl:min-h-0 xl:h-full xl:overflow-hidden' : 'mt-4 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10' %>">
+            <div id="detailsView" data-media-type="<%= isSeries ? 'series' : 'movie' %>" class="<%= isSeries ? 'mt-2 grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[260px_minmax(0,1fr)_minmax(0,1.25fr)] gap-6 items-start xl:flex-1 xl:min-h-0 xl:h-full xl:overflow-hidden' : 'mt-4 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10' %>">
 
                 <!-- Column 1 (Poster, Production Ledger & Actions) -->
                 <div class="<%= isSeries ? 'flex flex-col gap-5 min-w-0 xl:h-full xl:overflow-y-auto xl:pr-1 no-scrollbar' : 'lg:col-span-4 flex flex-col gap-6' %>">
